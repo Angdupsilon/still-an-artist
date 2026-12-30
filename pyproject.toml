@@ -1,0 +1,27 @@
+[project]
+name = "still-an-artist"
+version = "0.1.0"
+description = "An SO-100 arm that draws pictures, breaks its elbow, and relearns its body by dreaming."
+requires-python = ">=3.12"
+dependencies = [
+    "mujoco>=3.1.6",
+    "numpy",
+    "torch>=2.4",
+    "transformers>=4.45",
+    "opencv-python-headless",
+    "pillow",
+    "matplotlib",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["still_an_artist"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
