@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 import torch
 
+from still_an_artist.data import split
 from still_an_artist.encoder import load_latents
 from still_an_artist.reader import load_reader
 from still_an_artist.sim import Camera, in_workspace
@@ -32,8 +33,7 @@ def main():
     pen = np.load(args.data / "state.npz")["pen"]
     latents = load_latents(args.data, saved["grid"])
 
-    # Same split as train_reader.py: the last 15% of episodes are the test set.
-    first = len(pen) - max(1, len(pen) * 15 // 100)
+    first = split(len(pen))["test"].start
     rng = np.random.default_rng(0)
     tiles = []
     while len(tiles) < args.columns * args.rows:

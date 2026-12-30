@@ -13,17 +13,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from still_an_artist.encoder import load_latents, pick_device
+from still_an_artist.data import load, split
+from still_an_artist.encoder import pick_device
 from still_an_artist.reader import error_cm, fit, fit_ridge
 from still_an_artist.sim import Camera, in_workspace
 
 GATE_CM = 1.0
-
-
-def load(folder: Path, grid: int, device: str):
-    state = np.load(folder / "state.npz")
-    latent = torch.from_numpy(load_latents(folder, grid)).to(device).float()
-    return latent, torch.from_numpy(state["pen"]).to(device), state
 
 
 def score(err: torch.Tensor, inside, back) -> dict:
@@ -70,18 +65,16 @@ def main():
         )
 
     for grid in args.grids:
-        latent, pen, state = load(args.data, grid, device)
-        episodes = len(latent)
-        n_test, n_val = max(1, episodes * 15 // 100), max(1, episodes * 10 // 100)
-        cut = episodes - n_test - n_val
-        flat = lambda x: x.flatten(0, 1)
-        train = flat(latent[:cut]), flat(pen[:cut])
-        val = flat(latent[cut:cut + n_val]), flat(pen[cut:cut + n_val])
-        test = flat(latent[-n_test:]), flat(pen[-n_test:])
-        inside = torch.from_numpy(in_workspace(state["pen"][-n_test:]).ravel()).to(device)
-        elbow = state["qpos"][-n_test:, :, 2].ravel()
-        print(f"grid {grid}x{grid}: {cut}/{n_val}/{n_test} train/val/test episodes, "
-              f"{len(train[0])} training images", flush=True)
+        latent, state = load(args.data, grid, device)
+        latent, pen = latent.float(), state["pen"]
+        parts = split(len(latent))
+        train, val, test = (
+            (latent[s].flatten(0, 1), pen[s].flatten(0, 1)) for s in parts.values()
+        )
+        inside = torch.from_numpy(in_workspace(test[1].cpu())).to(device)
+        elbow = state["qpos"][parts["test"], :, 2].flatten()
+        print(f"grid {grid}x{grid}: {len(train[0])} training images, "
+              f"{len(test[0])} held-out test images", flush=True)
 
         guess = score((train[1].mean(0) - test[1]) * 100, inside, back)
         record(dict(grid=grid, images=0, model="always guess the average", **guess))
@@ -102,7 +95,7 @@ def main():
                            **score(err, inside, back))
                 # The reader stays frozen after the jam, so it must already work there.
                 for angle in (0.74, 1.68):
-                    near = torch.from_numpy(np.abs(elbow - angle) < 0.15).to(device) & inside
+                    near = ((elbow - angle).abs() < 0.15) & inside
                     row[f"mean_elbow_{angle}"] = err[near].norm(dim=-1).mean().item()
                 record(row)
                 torch.save(dict(config=reader.config, state=reader.state_dict(), grid=grid,
