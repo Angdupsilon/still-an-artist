@@ -48,6 +48,8 @@ def main():
                    help="training images; 0 means all of them")
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--steps", type=int, default=6000)
+    p.add_argument("--no-linear", action="store_true",
+                   help="skip the linear baseline, which needs a lot of memory at 8x8")
     p.add_argument("--gpu-fraction", type=float, default=0.08)
     args = p.parse_args()
 
@@ -59,6 +61,14 @@ def main():
     back = torch.tensor(Camera(**meta["camera"]).frame()[2], dtype=torch.float32, device=device)
 
     rows = []
+
+    def record(row):
+        rows.append(row)
+        print({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()}, flush=True)
+        (args.out / "results.json").write_text(
+            json.dumps(dict(gate_cm=GATE_CM, rows=rows), indent=2)
+        )
+
     for grid in args.grids:
         latent, pen, state = load(args.data, grid, device)
         episodes = len(latent)
@@ -74,19 +84,18 @@ def main():
               f"{len(train[0])} training images", flush=True)
 
         guess = score((train[1].mean(0) - test[1]) * 100, inside, back)
-        rows.append(dict(grid=grid, images=0, model="always guess the average", **guess))
+        record(dict(grid=grid, images=0, model="always guess the average", **guess))
         for size in args.sizes:
             size = min(size or len(train[0]), len(train[0]))
             for seed in range(args.seeds):
                 pick = np.random.default_rng(seed).permutation(len(train[0]))[:size]
                 pick = torch.from_numpy(pick).to(device)
                 subset = train[0][pick], train[1][pick]
-                if seed == 0:
+                if seed == 0 and not args.no_linear:
                     ridge = fit_ridge(subset, val)
                     err = (ridge(test[0]) - test[1]) * 100
-                    rows.append(dict(grid=grid, images=size, model="linear", seed=seed,
-                                     **score(err, inside, back)))
-                    print(rows[-1], flush=True)
+                    record(dict(grid=grid, images=size, model="linear", seed=seed,
+                                **score(err, inside, back)))
                 reader = fit(subset, val, steps=args.steps, seed=seed)
                 err = error_cm(reader, *test)
                 row = dict(grid=grid, images=size, model="reader", seed=seed,
@@ -95,13 +104,11 @@ def main():
                 for angle in (0.74, 1.68):
                     near = torch.from_numpy(np.abs(elbow - angle) < 0.15).to(device) & inside
                     row[f"mean_elbow_{angle}"] = err[near].norm(dim=-1).mean().item()
-                rows.append(row)
-                print(rows[-1], flush=True)
+                record(row)
                 torch.save(dict(config=reader.config, state=reader.state_dict(), grid=grid,
                                 images=size, seed=seed, meta=meta, row=row),
                            args.out / f"reader_g{grid}_n{size}_s{seed}.pt")
         del latent, train, val, test
-    (args.out / "results.json").write_text(json.dumps(dict(gate_cm=GATE_CM, rows=rows), indent=2))
     best = min((r for r in rows if r["model"] == "reader"), key=lambda r: r["mean"])
     print(f"best: {best['mean']:.2f} cm mean ({'PASS' if best['mean'] <= GATE_CM else 'FAIL'} "
           f"at {GATE_CM} cm), {best['grid']}x{best['grid']}, {best['images']} images")

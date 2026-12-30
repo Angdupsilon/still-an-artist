@@ -92,3 +92,11 @@ def fit_ridge(train, val):
             best = (err, w)
     w = best[1]
     return lambda latent: ((double(latent.flatten(-2)) - mx) @ w + my).float().to(home)
+
+
+def load_reader(path, device="cpu"):
+    """A frozen reader and the details it was saved with."""
+    saved = torch.load(path, map_location=device, weights_only=True)
+    reader = Reader(**saved["config"]).to(device)
+    reader.load_state_dict(saved["state"])
+    return reader.eval().requires_grad_(False), saved
