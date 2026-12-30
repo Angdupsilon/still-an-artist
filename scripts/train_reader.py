@@ -8,6 +8,7 @@ it never saw. Neighbouring frames are nearly identical, so splitting by frame wo
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ import torch
 
 from still_an_artist.data import load, split
 from still_an_artist.encoder import load_latents, pick_device
-from still_an_artist.guard import Guard
+from still_an_artist.guard import Guard, LowMemory
 from still_an_artist.reader import error_cm, fit, fit_ridge
 from still_an_artist.sim import Camera, in_workspace
 
@@ -115,4 +116,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except LowMemory as reason:
+        print(f"stopped: {reason}", flush=True)
+        sys.exit(75)

@@ -11,7 +11,7 @@ def test_reads_available_memory(tmp_path):
 
 
 def test_refuses_to_start_and_quits_when_memory_is_short(monkeypatch):
-    free = [20.0]
+    free = [25.0]
     monkeypatch.setattr(guard, "free_gb", lambda: free[0])
     g = guard.Guard(cap_gb=4, min_free_gb=6)
     g.check()

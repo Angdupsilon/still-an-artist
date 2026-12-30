@@ -102,12 +102,11 @@ def train(model, reader, windows, val, args, log, guard, resume_at):
                         schedule=schedule.state_dict(), best_state=best_state), resume_at)
 
     for step in range(first, args.steps + 1):
-        if step % 5 == 0:
-            try:
-                guard.check()
-            except LowMemory:
-                save(step - 1)
-                raise
+        try:
+            guard.check()
+        except LowMemory:
+            save(step - 1)
+            raise
         model.train()
         pick = torch.randint(len(starts), (args.batch,), device=starts.device)
         frames, actions, _ = windows.cut(starts[pick])
@@ -160,7 +159,7 @@ def main():
         guard = Guard(args.cap_gb, args.min_free_gb)
         run(args, device, guard)
     except LowMemory as reason:
-        print(f"stopped: {reason}. Run the same command again to continue.", flush=True)
+        print(f"stopped: {reason}. It will continue when run again.", flush=True)
         sys.exit(75)  # "try again later"
 
 

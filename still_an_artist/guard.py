@@ -24,15 +24,15 @@ class LowMemory(RuntimeError):
 
 
 class Guard:
-    def __init__(self, cap_gb: float, min_free_gb: float):
-        """`cap_gb` limits our GPU memory; `check` raises once the machine has less than
-        `min_free_gb` left."""
+    def __init__(self, cap_gb: float, min_free_gb: float, start_gb: float = 20):
+        """`cap_gb` limits our GPU memory. Starting needs `start_gb` free, and `check` raises
+        once the machine has less than `min_free_gb` left."""
         self.min_free_gb = min_free_gb
         if torch.cuda.is_available():
             total = torch.cuda.get_device_properties(0).total_memory / 1024**3
             torch.cuda.set_per_process_memory_fraction(min(1.0, cap_gb / total))
         free = free_gb()
-        if free is not None and free < min_free_gb + cap_gb:
+        if free is not None and free < start_gb:
             raise LowMemory(f"only {free:.0f} GB free; not starting")
 
     def check(self):
