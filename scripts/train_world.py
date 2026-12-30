@@ -150,7 +150,7 @@ def main():
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--weight-decay", type=float, default=0.05)
     p.add_argument("--check-every", type=int, default=1000)
-    p.add_argument("--cap-gb", type=float, default=3, help="most GPU memory we may use")
+    p.add_argument("--cap-gb", type=float, default=4, help="most GPU memory we may use")
     p.add_argument("--min-free-gb", type=float, default=6,
                    help="save and quit if the whole machine has less than this left")
     args = p.parse_args()
