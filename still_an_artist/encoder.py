@@ -53,4 +53,4 @@ def load_latents(folder: Path, grid: int) -> np.ndarray:
             for episode in patches
         ]
         np.save(cache, np.stack(small))
-    return np.load(cache)
+    return np.load(cache, mmap_mode="r")

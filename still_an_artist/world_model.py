@@ -40,7 +40,8 @@ class WorldModel(nn.Module):
 
     def set_scale(self, latents, actions):
         """One scale for the whole latent, so an MSE of 1 means "no better than the average"."""
-        flat = latents.flatten(0, -3).float()
+        flat = latents.flatten(0, -3)
+        flat = flat[::max(1, len(flat) // 20000)].float()  # plenty for a mean, and light
         self.mean.copy_(flat.mean(0))
         self.scale.copy_((flat - self.mean).square().mean().sqrt())
         self.action_scale.copy_(actions.flatten(0, -2).std(0))

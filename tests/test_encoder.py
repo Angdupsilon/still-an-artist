@@ -18,3 +18,15 @@ def test_latents_are_cached(tmp_path):
     assert first.shape == (2, 3, 64, 8)
     (tmp_path / "patches.npy").unlink()
     assert np.array_equal(first, load_latents(tmp_path, 8))
+
+
+def test_folders_join_in_order(tmp_path):
+    from still_an_artist.data import load
+
+    for name, episodes in (("a", 3), ("b", 2)):
+        (tmp_path / name).mkdir()
+        np.save(tmp_path / name / "latents4.npy", np.random.rand(episodes, 5, 16, 8).astype("f2"))
+        np.savez(tmp_path / name / "state.npz", pen=np.random.rand(episodes, 5, 3))
+    latents, state = load([tmp_path / "a", tmp_path / "b"], 4)
+    assert latents.shape == (5, 5, 16, 8) and state["pen"].shape == (5, 5, 3)
+    assert np.array_equal(latents[3:].numpy(), np.load(tmp_path / "b" / "latents4.npy"))
