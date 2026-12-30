@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from still_an_artist.data import load, split
+from still_an_artist.data import Episodes, split
 from still_an_artist.encoder import load_latents, pick_device
 from still_an_artist.guard import Guard, LowMemory
 from still_an_artist.reader import error_cm, fit, fit_ridge
@@ -69,18 +69,25 @@ def main():
         )
 
     for grid in args.grids:
-        episodes = len(load_latents(args.data, grid))
-        latent, state = load([args.data, *args.more], grid, device)
-        frames = latent.shape[1]
-        latent, pen = latent.flatten(0, 1), state["pen"].flatten(0, 1)
+        data = Episodes([args.data, *args.more], grid, device)
         # Test and validation episodes always come from --data; extra folders only train.
-        parts = {k: torch.arange(s.start * frames, s.stop * frames, device=device)
-                 for k, s in split(episodes).items()}
-        extra = torch.arange(episodes * frames, len(latent), device=device)
-        train = torch.cat([parts["train"], extra])
-        val, test = ((latent[parts[k]], pen[parts[k]]) for k in ("val", "test"))
+        episodes = len(load_latents(args.data, grid))
+        parts = {k: np.arange(s.start, s.stop) for k, s in split(episodes).items()}
+
+        def take(which, stride=1):
+            e, t = which[:, None], np.arange(0, data.steps, stride)[None]
+            pen, elbow = data.state["pen"][which][:, ::stride], data.state["qpos"][which][:, ::stride, 2]
+            return data.latents(e, t).flatten(0, 1), pen.flatten(0, 1), elbow.flatten()
+
+        *train, _ = take(parts["train"])
+        if args.more:  # neighbouring frames are nearly the same, so every fourth will do
+            more = take(np.arange(episodes, len(data)), stride=4)
+            train = [torch.cat(pair) for pair in zip(train, more)]
+        latent, pen = train
+        train = torch.arange(len(latent), device=device)
+        *val, _ = take(parts["val"])
+        *test, elbow = take(parts["test"])
         inside = torch.from_numpy(in_workspace(test[1].cpu())).to(device)
-        elbow = state["qpos"].flatten(0, 1)[parts["test"], 2]
         print(f"grid {grid}x{grid}: {len(train)} training images, "
               f"{len(test[0])} held-out test images", flush=True)
 
@@ -109,7 +116,7 @@ def main():
                 torch.save(dict(config=reader.config, state=reader.state_dict(), grid=grid,
                                 images=size, seed=seed, meta=meta, row=row),
                            args.out / f"reader_g{grid}_n{size}_s{seed}.pt")
-        del latent, val, test
+        del latent, val, test, data
     best = min((r for r in rows if r["model"] == "reader"), key=lambda r: r["mean"])
     print(f"best: {best['mean']:.2f} cm mean ({'PASS' if best['mean'] <= GATE_CM else 'FAIL'} "
           f"at {GATE_CM} cm), {best['grid']}x{best['grid']}, {best['images']} images")

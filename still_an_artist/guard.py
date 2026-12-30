@@ -4,8 +4,6 @@ The Sparks share one pool of memory between CPU and GPU, and other people's jobs
 grow by tens of gigabytes in seconds. A Guard makes our job the first to leave.
 """
 
-import torch
-
 
 def free_gb(path="/proc/meminfo"):
     """Memory the machine could still hand out, or None where Linux doesn't say (a Mac)."""
@@ -27,6 +25,8 @@ class Guard:
     def __init__(self, cap_gb: float, min_free_gb: float, start_gb: float = 20):
         """`cap_gb` limits our GPU memory. Starting needs `start_gb` free, and `check` raises
         once the machine has less than `min_free_gb` left."""
+        import torch  # here, so render workers that import this file don't load it
+
         self.min_free_gb = min_free_gb
         if torch.cuda.is_available():
             total = torch.cuda.get_device_properties(0).total_memory / 1024**3

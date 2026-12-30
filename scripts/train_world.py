@@ -16,9 +16,10 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import torch
 
-from still_an_artist.data import load, split
+from still_an_artist.data import Episodes, split
 from still_an_artist.encoder import load_latents, pick_device
 from still_an_artist.guard import Guard, LowMemory
 from still_an_artist.reader import load_reader
@@ -31,21 +32,21 @@ SLOW_CM = 0.4  # per step; windows slower than this look like drawing
 class Windows:
     """Short stretches cut from whole episodes."""
 
-    def __init__(self, latents, state, episodes, past, horizon):
-        self.z, self.action, self.pen = latents, state["action"], state["pen"]
-        self.episodes, self.past, self.horizon = torch.as_tensor(episodes), past, horizon
+    def __init__(self, data, episodes, past, horizon):
+        self.data, self.episodes = data, torch.as_tensor(episodes)
+        self.past, self.horizon = past, horizon
 
     def starts(self, stride=1):
         """Every (episode, newest real frame) that leaves room for the past and the future."""
-        t = torch.arange(self.past - 1, self.z.shape[1] - self.horizon, stride)
-        return torch.cartesian_prod(self.episodes, t).to(self.z.device)
+        t = torch.arange(self.past - 1, self.data.steps - self.horizon, stride)
+        return torch.cartesian_prod(self.episodes, t)
 
     def cut(self, starts):
         e, t = starts[:, :1], starts[:, 1:]
-        at = lambda a, b: t + torch.arange(a, b, device=t.device)
-        frames = self.z[e, at(1 - self.past, self.horizon + 1)]
-        actions = self.action[e, at(1 - self.past, self.horizon)]
-        return frames, actions, self.pen[e, at(0, self.horizon + 1)]
+        past, state = t + torch.arange(1 - self.past, self.horizon + 1), self.data.state
+        frames = self.data.latents(e, past)
+        e, past = e.to(frames.device), past.to(frames.device)
+        return frames, state["action"][e, past[:, :-1]], state["pen"][e, past[:, self.past - 1:]]
 
 
 @torch.no_grad()
@@ -86,11 +87,11 @@ def train(model, reader, windows, val, args, log, guard, resume_at):
     schedule = torch.optim.lr_scheduler.OneCycleLR(
         opt, args.lr, total_steps=args.steps, pct_start=0.05
     )
-    amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=windows.z.is_cuda)
+    amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=windows.data.device == "cuda")
     starts, best, best_state, running = windows.starts(), float("inf"), None, []
     began, first = time.time(), 1
     if resume_at.exists():
-        saved = torch.load(resume_at, map_location=starts.device, weights_only=True)
+        saved = torch.load(resume_at, map_location=windows.data.device, weights_only=True)
         model.load_state_dict(saved["model"])
         opt.load_state_dict(saved["opt"])
         schedule.load_state_dict(saved["schedule"])
@@ -108,7 +109,7 @@ def train(model, reader, windows, val, args, log, guard, resume_at):
             save(step - 1)
             raise
         model.train()
-        pick = torch.randint(len(starts), (args.batch,), device=starts.device)
+        pick = torch.randint(len(starts), (args.batch,))
         frames, actions, _ = windows.cut(starts[pick])
         z = model.normalize(frames)
         with torch.autocast(**amp):
@@ -149,7 +150,7 @@ def main():
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--weight-decay", type=float, default=0.05)
     p.add_argument("--check-every", type=int, default=1000)
-    p.add_argument("--cap-gb", type=float, default=4, help="most GPU memory we may use")
+    p.add_argument("--cap-gb", type=float, default=3, help="most GPU memory we may use")
     p.add_argument("--min-free-gb", type=float, default=6,
                    help="save and quit if the whole machine has less than this left")
     args = p.parse_args()
@@ -168,13 +169,13 @@ def run(args, device, guard):
     log = lambda *a: print(*a, flush=True)
 
     reader, saved = load_reader(args.reader, device)
+    data = Episodes([args.data, *args.more], saved["grid"], device)
     # Test and validation episodes always come from --data, so more data never changes them.
     count = len(load_latents(args.data, saved["grid"]))
-    latents, state = load([args.data, *args.more], saved["grid"], device)
     parts = {k: list(range(count)[s]) for k, s in split(count).items()}
-    parts["train"] += range(count, len(latents))
-    windows = Windows(latents, state, parts["train"], args.past, args.unroll)
-    val, test = (Windows(latents, state, parts[k], args.past, HORIZON) for k in ("val", "test"))
+    parts["train"] += range(count, len(data))
+    windows = Windows(data, parts["train"], args.past, args.unroll)
+    val, test = (Windows(data, parts[k], args.past, HORIZON) for k in ("val", "test"))
     log(f"{len(parts['train'])} training episodes, {len(windows.starts())} windows, "
         f"{len(test.starts(5))} test dreams on {device}")
 
@@ -185,10 +186,10 @@ def run(args, device, guard):
                 log(f"{name}: already trained")
                 continue
             torch.manual_seed(seed)  # both versions see the same weights and batches
-            tokens, dim = latents.shape[2:]
-            model = WorldModel(predict, tokens=tokens, dim=dim, past=args.past).to(device)
-            some = parts["train"][::max(1, len(parts["train"]) // 200)]
-            model.set_scale(latents[some], state["action"][some])
+            model = WorldModel(predict, tokens=data.tokens, dim=data.dim, past=args.past).to(device)
+            some = np.array(parts["train"][:: max(1, len(parts["train"]) // 200)])
+            model.set_scale(data.latents(some[:, None], np.arange(0, data.steps, 5)[None]),
+                            data.state["action"][some])
             log(f"{name}, {sum(q.numel() for q in model.parameters()):,} weights")
             resume_at = args.out / f"{name}.resume"
             train(model, reader, windows, val, args, log, guard, resume_at)

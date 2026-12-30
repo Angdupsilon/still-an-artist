@@ -15,24 +15,32 @@ def split(episodes: int) -> dict:
     return dict(train=slice(0, cut), val=slice(cut, cut + val), test=slice(cut + val, episodes))
 
 
-def load(folders, grid: int, device="cpu"):
-    """Latents (episodes, frames, tokens, dim) in half precision, and the true state, for one
-    folder or several joined in order.
+class Episodes:
+    """Movement from one folder, or several joined in order.
 
-    Latents are copied in small pieces: on a Spark the GPU shares the CPU's memory, so
-    loading a file whole before copying it would briefly need twice the space.
+    Latents stay in memory-mapped files and only the frames asked for go to the device. The
+    system can take that memory back at any time, which matters on a shared machine.
     """
-    folders = [Path(f) for f in (folders if isinstance(folders, (list, tuple)) else [folders])]
-    files = [load_latents(f, grid) for f in folders]
-    latents = torch.empty((sum(map(len, files)), *files[0].shape[1:]),
-                          dtype=torch.float16, device=device)
-    row = 0
-    for file in files:
-        for i in range(0, len(file), 50):
-            piece = torch.from_numpy(np.array(file[i:i + 50]))
-            latents[row:row + len(piece)] = piece.to(device)
-            row += len(piece)
-    states = [np.load(f / "state.npz") for f in folders]
-    state = {k: torch.from_numpy(np.concatenate([s[k] for s in states])).to(device)
-             for k in states[0].files}
-    return latents, state
+
+    def __init__(self, folders, grid: int, device="cpu"):
+        folders = [Path(f) for f in (folders if isinstance(folders, (list, tuple)) else [folders])]
+        self.files = [load_latents(f, grid) for f in folders]
+        self.first = np.cumsum([0] + [len(f) for f in self.files])  # each file's first episode
+        self.steps, self.tokens, self.dim = self.files[0].shape[1:]
+        self.device = device
+        states = [np.load(f / "state.npz") for f in folders]
+        self.state = {k: torch.from_numpy(np.concatenate([s[k] for s in states])).to(device)
+                      for k in states[0].files}
+
+    def __len__(self):
+        return int(self.first[-1])
+
+    def latents(self, episode, frame) -> torch.Tensor:
+        """Half-precision latents at matching arrays of episode and frame numbers."""
+        episode, frame = np.broadcast_arrays(np.asarray(episode), np.asarray(frame))
+        out = np.empty((*episode.shape, self.tokens, self.dim), np.float16)
+        which = np.searchsorted(self.first, episode, side="right") - 1
+        for i in np.unique(which):
+            here = which == i
+            out[here] = self.files[i][episode[here] - self.first[i], frame[here]]
+        return torch.from_numpy(out).to(self.device)
