@@ -75,8 +75,8 @@ uv venv -p 3.12 && uv pip install -e . pytest
 ```
 
 The full run used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
-`MUJOCO_GL=egl` there. `scripts/sync.sh <host>` copies the code over. Both scripts cap their
-GPU memory with `--gpu-fraction`, because the Sparks are shared.
+`MUJOCO_GL=egl` there. `scripts/sync.sh <host>` copies the code over. The training
+scripts cap their GPU memory and quit if the machine runs low, because the Sparks are shared.
 
 ## Credits
 

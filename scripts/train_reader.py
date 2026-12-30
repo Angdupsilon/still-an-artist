@@ -14,7 +14,8 @@ import numpy as np
 import torch
 
 from still_an_artist.data import load, split
-from still_an_artist.encoder import pick_device
+from still_an_artist.encoder import load_latents, pick_device
+from still_an_artist.guard import Guard
 from still_an_artist.reader import error_cm, fit, fit_ridge
 from still_an_artist.sim import Camera, in_workspace
 
@@ -37,6 +38,8 @@ def score(err: torch.Tensor, inside, back) -> dict:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--more", type=Path, nargs="*", default=[],
+                   help="extra folders used only for training")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--grids", type=int, nargs="+", default=[4])
     p.add_argument("--sizes", type=int, nargs="+", default=[300, 1000, 3000, 10000, 0],
@@ -45,12 +48,12 @@ def main():
     p.add_argument("--steps", type=int, default=6000)
     p.add_argument("--no-linear", action="store_true",
                    help="skip the linear baseline, which needs a lot of memory at 8x8")
-    p.add_argument("--gpu-fraction", type=float, default=0.08)
+    p.add_argument("--cap-gb", type=float, default=4, help="most GPU memory we may use")
+    p.add_argument("--min-free-gb", type=float, default=6)
     args = p.parse_args()
 
     device = pick_device()
-    if device == "cuda":
-        torch.cuda.set_per_process_memory_fraction(args.gpu_fraction)
+    guard = Guard(args.cap_gb, args.min_free_gb)
     args.out.mkdir(parents=True, exist_ok=True)
     meta = json.loads((args.data / "meta.json").read_text())
     back = torch.tensor(Camera(**meta["camera"]).frame()[2], dtype=torch.float32, device=device)
@@ -65,31 +68,35 @@ def main():
         )
 
     for grid in args.grids:
-        latent, state = load(args.data, grid, device)
-        latent, pen = latent.float(), state["pen"]
-        parts = split(len(latent))
-        train, val, test = (
-            (latent[s].flatten(0, 1), pen[s].flatten(0, 1)) for s in parts.values()
-        )
+        episodes = len(load_latents(args.data, grid))
+        latent, state = load([args.data, *args.more], grid, device)
+        frames = latent.shape[1]
+        latent, pen = latent.flatten(0, 1), state["pen"].flatten(0, 1)
+        # Test and validation episodes always come from --data; extra folders only train.
+        parts = {k: torch.arange(s.start * frames, s.stop * frames, device=device)
+                 for k, s in split(episodes).items()}
+        extra = torch.arange(episodes * frames, len(latent), device=device)
+        train = torch.cat([parts["train"], extra])
+        val, test = ((latent[parts[k]], pen[parts[k]]) for k in ("val", "test"))
         inside = torch.from_numpy(in_workspace(test[1].cpu())).to(device)
-        elbow = state["qpos"][parts["test"], :, 2].flatten()
-        print(f"grid {grid}x{grid}: {len(train[0])} training images, "
+        elbow = state["qpos"].flatten(0, 1)[parts["test"], 2]
+        print(f"grid {grid}x{grid}: {len(train)} training images, "
               f"{len(test[0])} held-out test images", flush=True)
 
-        guess = score((train[1].mean(0) - test[1]) * 100, inside, back)
+        guess = score((pen[train].mean(0) - test[1]) * 100, inside, back)
         record(dict(grid=grid, images=0, model="always guess the average", **guess))
         for size in args.sizes:
-            size = min(size or len(train[0]), len(train[0]))
+            size = min(size or len(train), len(train))
             for seed in range(args.seeds):
-                pick = np.random.default_rng(seed).permutation(len(train[0]))[:size]
-                pick = torch.from_numpy(pick).to(device)
-                subset = train[0][pick], train[1][pick]
+                guard.check()
+                pick = np.random.default_rng(seed).permutation(len(train))[:size]
+                pick = train[torch.from_numpy(pick).to(device)]
                 if seed == 0 and not args.no_linear:
-                    ridge = fit_ridge(subset, val)
+                    ridge = fit_ridge((latent[pick], pen[pick]), val)
                     err = (ridge(test[0]) - test[1]) * 100
                     record(dict(grid=grid, images=size, model="linear", seed=seed,
                                 **score(err, inside, back)))
-                reader = fit(subset, val, steps=args.steps, seed=seed)
+                reader = fit(latent, pen, pick, val, steps=args.steps, seed=seed)
                 err = error_cm(reader, *test)
                 row = dict(grid=grid, images=size, model="reader", seed=seed,
                            **score(err, inside, back))
@@ -101,7 +108,7 @@ def main():
                 torch.save(dict(config=reader.config, state=reader.state_dict(), grid=grid,
                                 images=size, seed=seed, meta=meta, row=row),
                            args.out / f"reader_g{grid}_n{size}_s{seed}.pt")
-        del latent, train, val, test
+        del latent, val, test
     best = min((r for r in rows if r["model"] == "reader"), key=lambda r: r["mean"])
     print(f"best: {best['mean']:.2f} cm mean ({'PASS' if best['mean'] <= GATE_CM else 'FAIL'} "
           f"at {GATE_CM} cm), {best['grid']}x{best['grid']}, {best['images']} images")

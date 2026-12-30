@@ -26,11 +26,11 @@ class Reader(nn.Module):
 
     def forward(self, latent):
         """(..., tokens, dim) latent -> (..., 3) pen position in metres."""
-        x = (latent.flatten(-2) - self.x_mean) / self.x_std
+        x = (latent.flatten(-2).float() - self.x_mean) / self.x_std
         return self.net(x) * self.y_std + self.y_mean
 
     def set_scale(self, latent, pen):
-        x = latent.flatten(-2)
+        x = latent.flatten(-2).float()
         self.x_mean.copy_(x.mean(0))
         # One scale for all features: a feature that barely moves should stay quiet.
         self.x_std.fill_(x.std(0).square().mean().sqrt())
@@ -45,18 +45,18 @@ def error_cm(reader, latent, pen, batch=4096):
     return (pred - pen) * 100
 
 
-def fit(train, val, steps=6000, batch=256, lr=1e-3, weight_decay=0.05, seed=0, **kw):
-    """Train on (latent, pen) pairs, keeping the weights that do best on `val`."""
+def fit(latent, pen, rows, val, steps=6000, batch=256, lr=1e-3, weight_decay=0.05, seed=0, **kw):
+    """Train on the given rows of (latent, pen), keeping the weights that do best on `val`."""
     torch.manual_seed(seed)
-    latent, pen = train
     reader = Reader(latent[0].numel(), **kw).to(latent.device)
-    reader.set_scale(latent, pen)
+    some = rows[::max(1, len(rows) // 20000)]
+    reader.set_scale(latent[some], pen[some])
     opt = torch.optim.AdamW(reader.parameters(), lr=lr, weight_decay=weight_decay)
     schedule = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=0.05)
     best, best_state = float("inf"), None
     for step in range(1, steps + 1):
         reader.train()
-        i = torch.randint(len(latent), (min(batch, len(latent)),), device=latent.device)
+        i = rows[torch.randint(len(rows), (min(batch, len(rows)),), device=rows.device)]
         loss = ((reader(latent[i]) - pen[i]) / reader.y_std).square().mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
