@@ -1,5 +1,7 @@
 """The frozen ViT: DINOv2 turns a frame into 256 patches, averaged down to a small grid."""
 
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -39,3 +41,16 @@ def shrink(patches: torch.Tensor, grid: int) -> torch.Tensor:
     n, _, dim = patches.shape
     x = patches.transpose(1, 2).reshape(n, dim, GRID, GRID)
     return F.adaptive_avg_pool2d(x, grid).flatten(2).transpose(1, 2)
+
+
+def load_latents(folder: Path, grid: int) -> np.ndarray:
+    """(episodes, frames, grid * grid, dim) float16, shrunk from patches.npy once and cached."""
+    cache = Path(folder) / f"latents{grid}.npy"
+    if not cache.exists():
+        patches = np.load(Path(folder) / "patches.npy", mmap_mode="r")
+        small = [
+            shrink(torch.from_numpy(np.array(episode)).float(), grid).half().numpy()
+            for episode in patches
+        ]
+        np.save(cache, np.stack(small))
+    return np.load(cache)

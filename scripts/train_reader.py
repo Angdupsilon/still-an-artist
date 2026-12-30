@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from still_an_artist.encoder import pick_device, shrink
+from still_an_artist.encoder import load_latents, pick_device
 from still_an_artist.reader import error_cm, fit, fit_ridge
 from still_an_artist.sim import Camera, in_workspace
 
@@ -21,14 +21,9 @@ GATE_CM = 1.0
 
 
 def load(folder: Path, grid: int, device: str):
-    patches = np.load(folder / "patches.npy", mmap_mode="r")
     state = np.load(folder / "state.npz")
-    latent = []
-    for episode in patches:  # one at a time: the full patches don't need to fit on the GPU
-        full = torch.from_numpy(np.array(episode)).to(device).float()
-        latent.append(shrink(full, grid))
-    pen = torch.from_numpy(state["pen"]).to(device)
-    return torch.stack(latent), pen, state
+    latent = torch.from_numpy(load_latents(folder, grid)).to(device).float()
+    return latent, torch.from_numpy(state["pen"]).to(device), state
 
 
 def score(err: torch.Tensor, inside, back) -> dict:
