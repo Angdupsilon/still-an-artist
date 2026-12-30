@@ -117,6 +117,8 @@ def train(model, reader, windows, val, args, log):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data", type=Path, required=True)
+    p.add_argument("--more", type=Path, nargs="*", default=[],
+                   help="extra folders used only for training")
     p.add_argument("--reader", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--predict", nargs="+", default=["change", "next"], choices=["change", "next"])
@@ -142,6 +144,11 @@ def main():
     parts = split(len(latents))
     windows = Windows(latents, state, parts["train"], args.past, args.unroll)
     val, test = (Windows(latents, state, parts[k], args.past, HORIZON) for k in ("val", "test"))
+    for folder in args.more:
+        z, extra = load(folder, saved["grid"], device)
+        windows.z = torch.cat([windows.z, z])
+        windows.action = torch.cat([windows.action, extra["action"]])
+        windows.pen = torch.cat([windows.pen, extra["pen"]])
     log(f"{len(windows.starts())} training windows, {len(test.starts(5))} test dreams on {device}")
 
     for seed in args.seeds:
