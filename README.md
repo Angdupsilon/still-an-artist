@@ -14,7 +14,7 @@ movement is learned.
 | Step | Passes if | Result |
 | --- | --- | --- |
 | 1. See | the reader finds the pen to about 1 cm from 4 × 4 patches | **Passed: 0.71 cm** |
-| 2. Predict | the world model beats copying the current latent over 10 steps | not started |
+| 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
 | 3. Dream | the arm draws a picture it never trained on | not started |
 | 4. Jam | drawings recover after a minute of movement and new dreams | not started |
 
@@ -28,6 +28,8 @@ movement is learned.
 - **Frozen ViT** (`encoder.py`): DINOv2-small. Its 256 patches are averaged down to 4 × 4.
 - **Reader** (`reader.py`): a small network that turns those 16 patches into the pen's 3D
   position. The pen is the tip of the fixed jaw, which stays put when the gripper opens.
+- **World model** (`world_model.py`): a small transformer (7.4 million weights) that takes the
+  last two latents and actions and predicts the next latent. It never predicts pixels.
 
 ![Four test pictures and the strokes the artist plans for them](results/artist.png)
 
@@ -60,6 +62,45 @@ training runs, which differ by about 0.01 to 0.1 cm. Full numbers: `results/step
 
 ![Held-out frames: green ring is the true pen position, red cross is the guess](results/step1_overlay.jpg)
 
+## Step 2: can it predict what a movement will do?
+
+The world model sees two real frames, then dreams 10 steps (1 second) from the actions alone,
+feeding each prediction back in. Two versions got the same data, size and training: one
+predicts the change in the latent, the other the next latent itself. Both were trained with
+plain mean squared error over the whole 10-step dream, on 3,300 random-movement episodes, and
+tested on 1,080 dreams from the 60 held-out episodes.
+
+![Error of each world model over 10 dreamed steps](results/step2.png)
+
+| | Pen, 1 step | Pen, 10 steps | Latent, 1 step | Latent, 10 steps |
+| --- | ---: | ---: | ---: | ---: |
+| **Predicts the change** | **0.57 cm** | **1.13 cm** | **0.146** | **0.240** |
+| Predicts the next latent | 1.10 cm | 1.42 cm | 0.198 | 0.253 |
+| Copies the current latent | 1.05 cm | 7.49 cm | 0.197 | 0.890 |
+| Guesses the average | 17.46 cm | 17.14 cm | 0.980 | 0.979 |
+| Change version, shuffled actions | 1.45 cm | 10.59 cm | 0.185 | 1.044 |
+| Reader on the real frames | 0.50 cm | 0.48 cm | | |
+
+- **The change version passes**: it beats copying and the average guess at all 10 steps. It also
+  does on the 262 slow dreams (under 0.4 cm per step, closer to drawing speed), where copying
+  is much harder to beat: 0.95 cm against 2.67 cm after 10 steps.
+- **The next-latent version does not beat copying one step ahead**, or for the first three
+  steps of slow dreams. After that it wins too. The project continues with the change version.
+- Shuffling the actions ruins the prediction, so the model does use them.
+- Dreams drift: the pen error doubles between step 1 and step 10. That is not the drawing error,
+  since the real arm sees a fresh frame at every step. Step 3 will show whether it is good enough.
+- Each version was trained once, so small differences between them may be luck.
+- Training on whole dreams matters. In a trial on 300 episodes, the 10-step latent error on
+  validation episodes was about 0.62 when training on one step and 0.37 when training on ten.
+
+Step 2 uses a reader refitted on the larger set (108,300 images). It is off by 0.50 cm on the
+same kind of held-out frames, down from 0.71 cm. Full numbers: `results/step2.json`.
+
+**Render everything on one kind of machine.** The same poses rendered on a Mac and on a Spark
+differ in about 1% of pixels, but that moves the latents by 0.11 of their variance, half as much
+as a real step of movement. A reader trained on Spark frames went from 0.71 to 0.85 cm on Mac
+frames. All training and test frames here were rendered on the Sparks.
+
 ## Run it
 
 ```bash
@@ -72,11 +113,17 @@ uv venv -p 3.12 && uv pip install -e . pytest
 # Step 1, small enough for a laptop
 .venv/bin/python scripts/collect.py --out data/smoke --episodes 40 --steps 50
 .venv/bin/python scripts/train_reader.py --data data/smoke --out runs/smoke --sizes 0 --seeds 1
+
+# Step 2 in full: collect 3,000 more episodes, refit the reader, train both world models.
+# Needs data/healthy (the full Step 1 collection) and an NVIDIA GPU.
+PYTHON=.venv/bin/python scripts/step2.sh
 ```
 
-The full run used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
+The full Step 1 collection used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
 `MUJOCO_GL=egl` there. `scripts/sync.sh <host>` copies the code over. The training
 scripts cap their GPU memory and quit if the machine runs low, because the Sparks are shared.
+`scripts/patiently.sh` starts them again once there is room, and they continue where they
+stopped.
 
 ## Credits
 
