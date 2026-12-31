@@ -15,8 +15,8 @@ movement is learned.
 | --- | --- | --- |
 | 1. See | the reader finds the pen to about 1 cm from 4 × 4 patches | **Passed: 0.71 cm** |
 | 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
-| 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** |
-| 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Shoulder stuck: 4.14 → 0.96 cm, the control 2.79. Better than the control at every jam, but only the mildest one (elbow at 1.68 rad) got all the way back to 0.47** |
+| 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** (0.18 with the [sharper reader](#a-sharper-reader)) |
+| 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Shoulder stuck: 4.14 → 0.96 cm, the control 2.79 (with the sharper reader: 3.87 → 0.87, the control 2.79). Better than the control at every jam, but only the mildest one (elbow at 1.68 rad) got all the way back to 0.47** |
 
 ## How it works
 
@@ -273,6 +273,50 @@ By angle, on the practice shapes (healthy: 0.44 cm):
 | --- | ---: | ---: | ---: | ---: |
 | Pen from its dot (cm) | 0.59 | 0.42 | 0.41 | 0.50 |
 | Controller told everything (cm) | 0.02 | 0.02 | 0.02 | 0.02 |
+
+## A sharper reader
+
+The lines were wobbly because the robot misjudged where its pen was. While drawing, the pen strayed
+in the opposite direction to the reader's error, a tenth of a second later (correlation about -0.9).
+A controller told the pen's true position draws the same pictures to within 0.03 cm.
+
+Only 9% of the reader's training images had the pen on the drawing sheet. So the arm moved randomly for
+another 3,000 episodes, always heading for poses with the pen near the sheet, and the reader was trained
+again. Average error on the sheet, on 60 more episodes that were used for nothing else:
+
+| Reader | Error on the sheet |
+| --- | ---: |
+| First version (108,300 images) | 0.46 cm |
+| Same images, twice as wide, 2.5 times the training | 0.41 cm |
+| Same, plus 78,000 images from movement near the sheet | 0.32 cm |
+| **Same, trained 3.3 times longer still** | **0.29 cm** |
+
+Then Step 3 and the shoulder jam were run again with this reader, and nothing else was changed: the same
+world model, settings and recorded minutes. Mean of three actors and four pictures:
+
+| | Pen from its dot | Ink from the nearest line | Wobble |
+| --- | ---: | ---: | ---: |
+| Healthy, first reader | 0.47 cm | 0.24 cm | 0.14 cm |
+| **Healthy, sharper reader** | **0.37 cm** | **0.18 cm** | **0.12 cm** |
+| Shoulder stuck and relearned, first reader | 0.96 cm | 0.38 cm | 0.19 cm |
+| **Shoulder stuck and relearned, sharper reader** | 1.16, 0.67, 0.77 → **0.87 cm** | **0.33 cm** | **0.17 cm** |
+| Its control, first reader | 2.79 cm | 0.99 cm | 0.17 cm |
+| Its control, sharper reader | 3.49, 2.88, 2.00 → 2.79 cm | 1.01 cm | 0.16 cm |
+
+![Healthy drawings with each reader, first actor](results/sharper.png)
+
+- **The lines are closer to where they should be, but still not smooth.** The pen's error fell by 21%, the
+  wobble (what is left after removing the average error over 4 cm of line) by 16%.
+- **Relearning still works, and still beats the control on all 12 drawings.** It undoes 86% of the damage,
+  the control 31%.
+- **One of the three relearned actors did not improve** (1.06 → 1.16 cm). In places its pen sits more than
+  3 cm too far from the robot. The reader sees it there, within about 0.5 cm, but the actor does not bring
+  it back. Its minute had only 15 of 640 moments near the sheet. The second minute had 117 and drew best
+  again, but the third had 10 and did nearly as well.
+- The elbow jams were not run again, so the Step 4 elbow numbers are with the first reader.
+
+`scripts/step2.sh` now trains the sharper reader. Full numbers: `results/sharper.json`. The shoulder
+drawings: `results/sharper_shoulder.png`.
 
 ## Run it
 
