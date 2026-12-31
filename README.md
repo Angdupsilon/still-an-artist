@@ -17,6 +17,7 @@ movement is learned.
 | 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
 | 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** (0.18 with the [sharper reader](#a-sharper-reader)) |
 | 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Shoulder stuck: 4.14 → 0.96 cm, the control 2.79 (with the sharper reader: 3.87 → 0.87, the control 2.79). Better than the control at every jam, but only the mildest one (elbow at 1.68 rad) got all the way back to 0.47** |
+| 5. Show | a video that says what is simulated and what is learned | **Two videos made, not posted** |
 
 ## How it works
 
@@ -318,6 +319,21 @@ world model, settings and recorded minutes. Mean of three actors and four pictur
 `scripts/step2.sh` now trains the sharper reader. Full numbers: `results/sharper.json`. The shoulder
 drawings: `results/sharper_shoulder.png`.
 
+## Step 5: the videos
+
+`scripts/film.py` poses the arm at the joint angles recorded while it drew, so nothing is acted out: the ink
+is where the pen really was, and the small picture is what the robot saw. Both videos show the third of
+the three repeats, the middle one by how well it recovered.
+
+- **The stuck shoulder** (43 s): healthy, jammed, the minute of movement, dreams, and the drawing after them,
+  next to the control. The dreams are real ones on the same lines: across 400 of them, the imagined pen
+  ends 1.4 cm from the line before the practice and 0.3 cm after it.
+- **2026 to 2027** (28 s): the stuck arm draws 2026, relearns, and draws 2027. Neither number was used for
+  training. In the repeat shown, 2026 is 2.9 cm off and 2027 is 0.8 cm off. Over all three they are 3.7 and
+  0.9 cm.
+
+The post drafts are in `videos/posts.md`. The videos themselves are not in git.
+
 ## Run it
 
 ```bash
@@ -340,6 +356,11 @@ PYTHON=.venv/bin/python scripts/step3.sh
 
 # Step 4 in full: every jam with its control, then the map of joints and angles.
 PYTHON=.venv/bin/python SCAN=1 scripts/step4.sh Elbow:1.68 Elbow:0.74 Pitch:-1.4
+
+# Step 5: draw the years and record the dreams, then make the videos (needs ffmpeg and a Mac's fonts).
+PYTHON=.venv/bin/python scripts/step5.sh
+.venv/bin/python scripts/film.py story runs runs/film --out videos/stuck_shoulder.mp4
+.venv/bin/python scripts/film.py years runs runs/film --out videos/new_year_2027.mp4
 ```
 
 The full Step 1 collection used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
