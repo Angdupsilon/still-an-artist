@@ -395,7 +395,8 @@ the three repeats, the middle one by how well it recovered.
 - **The stuck shoulder** (43 s): healthy, jammed, the minute of movement, dreams, and the drawing after them,
   next to the control. The dreams are real ones on the same lines: across 400 of them, the imagined pen
   ends 1.4 cm from the line before the practice and 0.3 cm after it.
-- **2026 to 2027** (29 s): the stuck arm draws 2026, relearns, and draws 2027. Neither number was used for
+- **2026 to 2027** (42 s): told as a short story. A healthy arm draws a heart, the stuck arm draws 2026,
+  relearns, and draws 2027. The words are a story; every movement and dream shown was recorded. Neither number was used for
   training. In the repeat shown, 2026 is 2.9 cm off and 2027 is 0.8 cm off. Over all three they are 3.7 and
   0.9 cm.
 

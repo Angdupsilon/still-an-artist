@@ -28,15 +28,20 @@ BACK = (0.075, 0.085, 0.11)
 GLOW = 0.62  # the room lights add the rest
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 FONT = "/System/Library/Fonts/Avenir Next.ttc"
+BOOK = "/System/Library/Fonts/Supplemental/Iowan Old Style.ttc"  # for the story
 
 NEAR = Camera(pos=(0.93, -0.22, 0.33), look_at=(0.24, 0.035, 0.200), fovy=39)
 WIDE = Camera(pos=(1.05, -0.38, 0.42), look_at=(0.20, 0.02, 0.215), fovy=42)
+TALE = Camera(pos=(0.96, -0.24, 0.31), look_at=(0.24, 0.015, 0.150), fovy=39)
+CLOSE = Camera(pos=(0.90, -0.20, 0.32), look_at=(0.25, 0.015, 0.165), fovy=37)
+ROAM = Camera(pos=(1.05, -0.38, 0.42), look_at=(0.20, 0.02, 0.135), fovy=42)
+NIGHT = Camera(pos=(0.95, -0.30, 0.36), look_at=(0.24, 0.0, 0.085), fovy=37)
 DREAM = Camera(pos=(0.95, -0.30, 0.36), look_at=(0.24, 0.0, 0.145), fovy=37)
 
 
-def font(size, weight="Bold"):
+def font(size, weight="Bold", family=FONT):
     for i in range(12):
-        f = ImageFont.truetype(FONT, size, index=i)
+        f = ImageFont.truetype(family, size, index=i)
         if f.getname()[1] == weight:
             return f
     raise ValueError(weight)
@@ -240,40 +245,48 @@ def moving(stage, dreams, title, below, seconds=4.0):
     return seconds, frame
 
 
-def dreaming(stage, dreams, title, below, show=70, wave=1.5, hold=0.7):
-    """The arm lies still. The same lines, followed in dreams before and after the practice."""
-    miss = {k: float(np.linalg.norm(dreams[k][:, 10] - dreams["dots"][:, 9], axis=1).mean() * 100)
-            for k in ("before", "after")}
-    seconds = 2 * (wave + hold)
-    # Show dreams that are easy to see: in the frame, following a line, and apart from each other.
-    # The distances are over all of them.
+def miss(dreams, which):
+    """How far the imagined pen ends from the line, over all the dreams (cm)."""
+    return float(np.linalg.norm(dreams[which][:, 10] - dreams["dots"][:, 9], axis=1).mean() * 100)
+
+
+def easy_to_see(lines, camera, show=70):
+    """Which dreams to show: in the frame, following a line, and apart from each other."""
     order, at = [], []
-    for i, dots in enumerate(dreams["dots"]):
-        x, y = DREAM.project(dots.mean(0))
+    for i, dots in enumerate(lines):
+        x, y = camera.project(dots.mean(0))
         if (np.ptp(dots, axis=0).max() > 0.012 and 0.06 < x < 0.94 and 0.25 < y < 0.76 and len(order) < show
                 and all(np.hypot(x - a, y - b) > 0.045 for a, b in at)):
             order.append(i), at.append((x, y))
+    return order
+
+
+def follow(stage, dreams, which, order, reach):
+    """Draw the lines, and where the pen went in the first `reach` steps of each dream."""
+    for i in order:
+        dots, pen = dreams["dots"][i], dreams[which][i]
+        for a, b in zip(dots[:-1], dots[1:]):
+            stage.line(a, b, (1.0, 1.0, 1.0), 0.75, 0.0010)
+        for h in range(int(np.ceil(reach))):
+            end = pen[h] + (pen[h + 1] - pen[h]) * min(1, reach - h)
+            stage.line(pen[h], end, (0.62, 0.30, 1.0), 1.0, 0.0016)
+        stage.ball(end if reach > 0 else pen[0], 0.0036, (0.75, 0.45, 1.0), 1.0)
+
+
+def dreaming(stage, dreams, title, below, wave=1.5, hold=0.7):
+    """The arm lies still. The same lines, followed in dreams before and after the practice."""
+    seconds, order = 2 * (wave + hold), easy_to_see(dreams["dots"], DREAM)
 
     def frame(t):
         which, now = ("before", t) if t < wave + hold else ("after", t - wave - hold)
         reach = min(now / wave, 1) * 10
         stage.pose(dreams["qpos"][-1])
-
-        def extras():
-            for i in order:
-                dots, pen = dreams["dots"][i], dreams[which][i]
-                for a, b in zip(dots[:-1], dots[1:]):
-                    stage.line(a, b, (1.0, 1.0, 1.0), 0.75, 0.0010)
-                for h in range(int(np.ceil(reach))):
-                    end = pen[h] + (pen[h + 1] - pen[h]) * min(1, reach - h)
-                    stage.line(pen[h], end, (0.62, 0.30, 1.0), 1.0, 0.0016)
-                stage.ball(end if reach > 0 else pen[0], 0.0036, (0.75, 0.45, 1.0), 1.0)
-
+        extras = lambda: follow(stage, dreams, which, order, reach)
         image = Image.fromarray((np.asarray(stage.shoot(DREAM, extras)) * [0.86, 0.86, 1.0]).astype(np.uint8))
         label = "First dreams end" if which == "before" else "After practice, only"
         image = caption(shade(image), title, below, "each dream lasts 1 second")
         d = ImageDraw.Draw(image)
-        d.text((58, SIZE - 178), f"{label} {miss[which]:.1f} cm off the line", font=font(38), fill=(205, 175, 255))
+        d.text((58, SIZE - 178), f"{label} {miss(dreams, which):.1f} cm off the line", font=font(38), fill=(205, 175, 255))
         d.text((58, SIZE - 122), "white: the line to follow     purple: where it imagines its pen",
                font=font(26, "Medium"), fill=GREY)
         return image
@@ -341,16 +354,14 @@ def side_by_side(take, picture, title, below, seconds=3.5):
     return seconds, frame
 
 
-def words(lines, small, seconds=3.5, picture=None):
+def words(lines, small, seconds=3.5):
     def frame(t):
         image = page()
         d = ImageDraw.Draw(image)
-        y = 330 if picture is None else 610
-        if picture is not None:
-            image.paste(picture, ((SIZE - picture.width) // 2, 110))
+        y = 330
         for text in lines:
             d.text((SIZE / 2, y), text, font=font(66), fill=WHITE, anchor="ma")
-            y += 88 if text else 30
+            y += 88
         y = max(y + 40, SIZE - 60 - 40 * len(small))
         for text in small:
             d.text((SIZE / 2, y), text, font=font(28, "Medium"), fill=GREY, anchor="ma")
@@ -388,21 +399,119 @@ def story(stage, runs, film):
     ]
 
 
+def tell(image, lines, t, seconds, foot="Simulation"):
+    """A line of the story under the picture. lines: [(when it appears, text)]; each fades into the next."""
+    fade = np.ones((SIZE, 1, 1))
+    fade[740:, 0, 0] = np.linspace(1, 0.3, SIZE - 740)
+    image = Image.fromarray((np.asarray(image) * fade).astype(np.uint8))
+    for (at, text), until in zip(lines, [a for a, _ in lines[1:]] + [seconds + 1]):
+        if at <= t < until:
+            told = image.copy()
+            ImageDraw.Draw(told).multiline_text((SIZE / 2, 890), text, font=font(56, "Bold", BOOK), fill=WHITE,
+                                                anchor="mm", align="center", spacing=16)
+            image = Image.blend(image, told, float(min(ease((t - at) / 0.4), ease((until - t) / 0.25))))
+    d = ImageDraw.Draw(image)
+    d.text((SIZE / 2, SIZE - 42), foot, font=font(24, "Medium"), fill=GREY, anchor="mm")
+    return image
+
+
+def scene(stage, seconds, act, lines, foot="Simulation", start=TALE, stop=CLOSE, tint=(1, 1, 1), dark=0.3, first=False):
+    """act(t) poses the arm and returns what else to draw. The camera drifts from start to stop."""
+
+    def frame(t):
+        extras = act(t)
+        image = np.asarray(stage.shoot(between(start, stop, ease(t / seconds)), extras)) * tint
+        image = np.asarray(tell(Image.fromarray(image.astype(np.uint8)), lines, t, seconds, foot))
+        light = min(1 if first else ease(t / dark), ease((seconds - t) / dark))
+        return Image.fromarray((image * light).astype(np.uint8))
+
+    return seconds, frame
+
+
 def years(stage, runs, film):
+    """The New Year story. Every movement and dream in it was recorded; only the words are made up."""
     i, old, new = REPEAT, EXAMPLES / "2026.png", EXAMPLES / "2027.png"
+    before = Take(runs / f"step3/pictures/s{i}_heart.npz", EXAMPLES / "heart.png")
     stuck = Take(film / f"years/jammed/s{i}_2026.npz", old)
     after = Take(film / f"years/new/new{i}_2027.npz", new)
     dreams = dict(np.load(film / "dreams.npz"))
+    sore = lambda size=0.036, alpha=0.45: stage.ball(stage.shoulder(), size, (1.0, 0.25, 0.2), alpha)
+
+    def draws(take, speed, broken):
+        def act(t):
+            stage.pose(take.at(t * 10 * speed))
+
+            def extras():
+                take.wanted(stage)
+                take.drawn(stage, t * 10 * speed)
+                if broken:
+                    sore()
+            return extras
+        return act
+
+    def sticks(t):
+        stage.pose(stuck.at(0))
+        pulse = 0.3 + 0.35 * np.sin(2 * np.pi * 0.8 * t) ** 2
+        return lambda: sore(0.034 + 0.012 * pulse, pulse)
+
+    def wanders(t, speed=16):
+        qpos, pen = dreams["qpos"], dreams["pen"]
+        step = min(int(t * speed * 10), len(qpos) - 1)
+        stage.pose(qpos[step])
+
+        def extras():
+            sore()
+            for k in range(max(0, step - 90), step):
+                stage.line(pen[k], pen[k + 1], (0.45, 0.66, 1.0), 0.75 * (1 - (step - k) / 90), 0.001)
+        return extras
+
+    seen = easy_to_see(dreams["dots"], DREAM)
+
+    def dreams_of(which, wave):
+        def act(t):
+            stage.pose(dreams["qpos"][-1])
+            return lambda: follow(stage, dreams, which, seen, min(max(t - 0.4, 0) / wave, 1) * 10)
+        return act
+
+    night = dict(start=NIGHT, stop=NIGHT, tint=(0.86, 0.86, 1.0))
     both = Image.new("RGB", (900, 440), tuple(int(255 * c) for c in BACK))
     both.paste(sketch(stuck, 440), (0, 0))
     both.paste(sketch(after, 440), (460, 0))
+    fast = "Simulation  ·  {}× speed".format
+    length = lambda take, speed: len(take) / 10 / speed
     return [
-        drawing(stage, stuck, old, "2026 was a bit wobbly.", "My robot's shoulder is stuck.", 8, color=RED, jammed=True),
-        moving(stage, dreams, "It moves around for a minute…", "…and updates its model of its own body.", 3.0),
-        dreaming(stage, dreams, "…then practices in its dreams.", "The arm doesn't move at all.", wave=1.2, hold=0.5),
-        drawing(stage, after, new, "2027: it adapted.", "The shoulder is still stuck.", 8, hold=1.2, jammed=True),
-        words(["Happy New Year!", "", "Reply with an emoji and my", "broken robot will draw it."], FINE_PRINT, 5.0, both),
+        scene(stage, length(before, 5) + 0.9, draws(before, 5, False),
+              [(-1, "There was once a little robot\nwho loved to draw.")], fast(5), first=True),
+        scene(stage, 3.2, sticks, [(0.2, "One day in 2026,\nits shoulder got stuck.")]),
+        scene(stage, length(stuck, 10) + 0.9, draws(stuck, 10, True),
+              [(0.2, "It tried to draw the year."), (3.0, "Every line landed\nin the wrong place.")], fast(10)),
+        scene(stage, 4.0, wanders, [(0.2, "So it stopped, and felt out\nhow its body moved now.")], fast(16),
+              start=ROAM, stop=ROAM),
+        scene(stage, 4.8, dreams_of("before", 3.0),
+              [(0.2, "Then it fell asleep,\nand dreamed of drawing."), (2.9, "Even there, it missed.")],
+              f"Simulation  ·  white: the line, purple: its imagined pen, {miss(dreams, 'before'):.1f} cm off", **night),
+        scene(stage, 3.8, dreams_of("after", 2.2), [(0.2, "So it kept dreaming,\nuntil the lines came right.")],
+              f"Simulation  ·  white: the line, purple: its imagined pen, {miss(dreams, 'after'):.1f} cm off", **night),
+        scene(stage, length(after, 9) + 2.4, draws(after, 9, True),
+              [(0.2, "When it woke up,\nit tried again."), (length(after, 9) - 0.8, "Its shoulder is still stuck.\nIt draws anyway.")],
+              fast(9)),
+        ending(both),
     ]
+
+
+def ending(picture, seconds=4.6):
+    def frame(t):
+        image = page()
+        d = ImageDraw.Draw(image)
+        image.paste(picture, ((SIZE - picture.width) // 2, 110))
+        d.text((SIZE / 2, 650), "Happy New Year.", font=font(76, "Bold", BOOK), fill=WHITE, anchor="mm")
+        d.multiline_text((SIZE / 2, 800), "Reply with an emoji,\nand the robot will draw it.", font=font(54, "Roman", BOOK),
+                         fill=WHITE, anchor="mm", align="center", spacing=16)
+        for k, text in enumerate(FINE_PRINT):
+            d.text((SIZE / 2, 962 + 40 * k), text, font=font(28, "Medium"), fill=GREY, anchor="mm")
+        return Image.fromarray((np.asarray(image) * ease(t / 0.4)).astype(np.uint8))
+
+    return seconds, frame
 
 
 def main():
