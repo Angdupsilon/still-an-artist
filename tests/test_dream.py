@@ -101,3 +101,20 @@ def test_the_answer_key_draws_a_line_on_the_sheet():
     # No ink on the pen-up move between the two lines.
     ink = record["pen"][record["ink"]]
     assert ((ink[:, 2] > SHEET[2] + 0.005) & (ink[:, 2] < SHEET[2] + 0.025)).sum() == 0
+
+
+def test_blending_removes_jitter_without_lagging():
+    from still_an_artist.studio import blend
+
+    torch.manual_seed(0)
+    world, action = ToyWorld(), torch.full((1, 2, 6), 0.01)
+    true = torch.cumsum(torch.full((200, 1, 4), 0.01) * torch.tensor([1.0, 1, 1, 0]), 0)
+    seen = true + 0.05 * torch.randn_like(true)
+    errors = {}
+    for trust in (1.0, 0.2):
+        z, off = seen[None, :2], []
+        for t in range(2, 200):
+            z = blend(world, z, action, seen[None, t], trust)
+            off.append((z[0, -1] - true[t]).norm())
+        errors[trust] = torch.stack(off[20:]).mean()
+    assert errors[0.2] < 0.45 * errors[1.0]

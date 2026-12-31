@@ -8,13 +8,15 @@ from dataclasses import dataclass
 import torch
 
 from .actor import AHEAD, apply
+from .babble import HIGH, LOW
 from .sim import WORKSPACE
 
 
 @dataclass
 class Rules:
     horizon: int = 10
-    sudden: float = 0.1  # penalty for changing the action between steps
+    sudden: float = 0.5  # penalty for changing the action between steps
+    stretch: float = 0.5  # penalty for nearing the edge of the poses it has practised
     discount: float = 0.95
     trace: float = 0.95  # how far the dream's own rewards are trusted over the critic
 
@@ -61,6 +63,7 @@ class Dreamer:
         Returns what was seen at each of the H + 1 moments, the H rewards, and the H
         distances from the dot (cm)."""
         pens, seen, rewards, gaps = self.read(z), [], [], []
+        middle, reach = (command.new_tensor(x) for x in ((LOW + HIGH) / 2, (HIGH - LOW) / 2))
         for h in range(self.rules.horizon):
             now = (z, pens, dots[:, h : h + AHEAD], last)
             seen.append(now)
@@ -70,7 +73,9 @@ class Dreamer:
             pens = torch.cat([pens[:, 1:], self.read(nxt)[:, None]], 1)
             gap = ((pens[:, -1] - dots[:, h]) * 100).square().sum(1)
             jerk = ((action - last)[:, :5] / 0.02).square().mean(1)
-            rewards.append(-(gap + 0.01).sqrt() - self.rules.sudden * jerk)
+            edge = ((command - middle) / reach)[:, :5].square().mean(1)
+            rewards.append(-(gap + 0.01).sqrt() - self.rules.sudden * jerk
+                           - self.rules.stretch * edge)
             gaps.append(gap.detach().sqrt())
             last = action
         h = self.rules.horizon

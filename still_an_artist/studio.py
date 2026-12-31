@@ -50,33 +50,44 @@ def plan(drawing: Drawing, start) -> Plan:
     return Plan(*(np.array(x) for x in zip(*out)))
 
 
+def blend(world, z, actions, seen, trust):
+    """Take in a new frame: what the world model expected after `actions` (B, past, 6), moved
+    part of the way (`trust`) to what was seen. Expectation has no camera jitter in it, and
+    seeing keeps it from drifting. z: (B, past, ...); returns the same, one step later."""
+    if trust < 1:
+        expected = world(z, actions)
+        seen = expected + trust * (seen - expected)
+    return torch.cat([z[:, 1:], seen[:, None]], 1)
+
+
 class Robot:
     """The trained system, deciding from camera frames, for several arms at once."""
 
     needs_eyes = True
 
-    def __init__(self, encoder, world, reader, actor):
+    def __init__(self, encoder, world, reader, actor, trust=1.0):
         self.encoder, self.world, self.reader, self.actor = encoder, world, reader, actor
-        self.z = None
+        self.trust, self.z = trust, None
 
     @torch.no_grad()
     def look(self, frames):
         """Take in a new frame per arm. Returns where the reader finds each pen (m)."""
-        z = self.world.normalize(shrink(self.encoder.patches(frames), 4))[:, None]
+        seen = self.world.normalize(shrink(self.encoder.patches(frames), 4))
         if self.z is None:  # first frame: as if the arm had been still
-            self.z = z.repeat(1, self.world.past, 1, 1)
-            self.last = z.new_zeros(len(z), 6)
+            self.z = seen[:, None].repeat(1, self.world.past, 1, 1)
+            self.done = seen.new_zeros(len(seen), self.world.past, 6)
         else:
-            self.z = torch.cat([self.z[:, 1:], z], 1)
+            self.z = blend(self.world, self.z, self.done, seen, self.trust)
         self.pens = self.reader(self.world.restore(self.z))
         return self.pens[:, -1].cpu().numpy()
 
     @torch.no_grad()
     def act(self, dots, command, jaw_goal):
         put = lambda x: torch.as_tensor(np.asarray(x), dtype=torch.float32, device=self.z.device)
-        delta = self.actor(self.z, self.pens, put(dots), self.last)
-        _, self.last = apply(put(command), delta, put(jaw_goal))
-        return self.last.cpu().numpy()
+        delta = self.actor(self.z, self.pens, put(dots), self.done[:, -1])
+        _, action = apply(put(command), delta, put(jaw_goal))
+        self.done = torch.cat([self.done[:, 1:], action[:, None]], 1)
+        return action.cpu().numpy()
 
 
 class AnswerKey:

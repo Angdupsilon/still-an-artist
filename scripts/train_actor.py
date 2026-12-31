@@ -94,7 +94,7 @@ def train(args, guard, log):
     data = Episodes([args.data, *args.more], saved["grid"], device)
     count = len(load_latents(args.data, saved["grid"]))
     parts = {k: list(range(count)[s]) for k, s in split(count).items()}
-    rules = Rules(horizon=args.horizon, sudden=args.sudden)
+    rules = Rules(horizon=args.horizon, sudden=args.sudden, stretch=args.stretch)
     starts = Starts(data, parts["train"] + list(range(count, len(data))), world.past, args.horizon)
     val = Starts(data, parts["val"], world.past, args.horizon)
     dreamer = Dreamer(world, reader, rules)
@@ -132,13 +132,14 @@ def train(args, guard, log):
         nonlocal arms
         dream, still = check_dreams(dreamer, actor, val)
         arms = arms or [Arm() for _ in sheet]
-        records = perform(arms, list(sheet.values()), Robot(encoder, world, reader, actor))
+        records = perform(arms, list(sheet.values()), Robot(encoder, world, reader, actor, args.trust))
         drawn = {k: score(r) for k, r in zip(sheet, records)}
         history.append(dict(step=step, dream=dream, still=still, drawn=drawn))
         mean = lambda k: np.mean([d[k] for d in drawn.values()])
+        roll = np.mean([np.abs(r["command"][:, 4]).max() for r in records])
         log(f"  step {step:5d}  dream {dream[0]:.2f} -> {dream[-1]:.2f} cm (still {still[-1]:.2f})  "
             f"drawn: off {mean('off'):.2f}, line {mean('line'):.2f}, missed {mean('missed'):.2f} cm, "
-            f"shake {mean('shake_deg'):.2f} deg  {time.time() - began:.0f} s")
+            f"shake {mean('shake_deg'):.2f} deg, roll {roll:.2f} rad  {time.time() - began:.0f} s")
 
     began = time.time()
     amp = dict(device_type="cuda", dtype=torch.bfloat16, enabled=device == "cuda")
@@ -180,7 +181,7 @@ def train(args, guard, log):
             save(step)
 
     details = dict(seed=args.seed, steps=args.steps, world=str(args.world), reader=str(args.reader),
-                   rules=vars(rules))
+                   rules=vars(rules), trust=args.trust)
     (args.out / f"{name}.json").write_text(json.dumps(dict(**details, history=history), indent=1))
     torch.save(dict(config=actor.config, state=actor.state_dict(), critic=critic.state_dict(),
                     **details), args.out / f"{name}.pt")
@@ -197,6 +198,10 @@ def main():
     p.add_argument("--name", help="file name for this run; the seed if left out")
     p.add_argument("--horizon", type=int, default=Rules.horizon, help="steps per dream")
     p.add_argument("--sudden", type=float, default=Rules.sudden, help="penalty for sudden moves")
+    p.add_argument("--stretch", type=float, default=Rules.stretch,
+                   help="penalty for nearing the edge of the practised poses")
+    p.add_argument("--trust", type=float, default=1.0,
+                   help="weight of a new frame against the expected one, in the drawing checks")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--steps", type=int, default=4000)
     p.add_argument("--batch", type=int, default=128)
