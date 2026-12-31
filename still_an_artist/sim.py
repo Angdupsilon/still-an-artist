@@ -15,6 +15,7 @@ SCENE = Path(__file__).resolve().parent.parent / "assets" / "scene.xml"
 
 ARM_JOINTS = ["Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll"]
 JOINTS = ARM_JOINTS + ["Jaw"]
+ELBOW = JOINTS.index("Elbow")
 HOME = np.array([0.0, -1.57, 1.0, 1.0, 0.0, 0.0])
 
 JAW_CLOSED, JAW_OPEN = 0.0, 1.0
@@ -67,11 +68,15 @@ def build_model(camera: Camera = Camera()) -> mujoco.MjModel:
     # could just find the marker instead of learning what the arm looks like.
     for name in ("ee_x_axis", "ee_y_axis", "ee_z_axis"):
         spec.geom(name).rgba = [0, 0, 0, 0]
+    # A lock on the elbow, left open until Arm.jam_elbow closes it.
+    lock = spec.add_equality(name="elbow_lock", type=mujoco.mjtEq.mjEQ_JOINT, active=False,
+                             name1="Elbow", objtype=mujoco.mjtObj.mjOBJ_JOINT)
+    lock.solref = [0.004, 1.0]  # as stiff as this time step allows
     return spec.compile()
 
 
 class Arm:
-    def __init__(self, camera: Camera = Camera(), image_size: int = 224):
+    def __init__(self, camera: Camera = Camera(), image_size: int = 224, jam: float | None = None):
         self.camera = camera
         self.model = build_model(camera)
         self.data = mujoco.MjData(self.model)
@@ -79,11 +84,27 @@ class Arm:
         self.image_size = image_size
         self._renderer = None
         self._pen = self.model.site("pen").id
+        self.jammed = None  # the angle the elbow is stuck at (rad)
+        if jam is not None:
+            self.jam_elbow(jam)
         self.reset()
+
+    def jam_elbow(self, angle: float | None = None):
+        """Lock the elbow, where it is now or at `angle`. Its motor goes limp, so commands to it
+        still count as sent but do nothing. Nothing tells the robot."""
+        self.jammed = float(self.data.qpos[ELBOW] if angle is None else angle)
+        lock = self.model.equality("elbow_lock").id
+        self.model.eq_data[lock, :5] = [self.jammed, 0, 0, 0, 0]
+        self.model.eq_active0[lock] = self.data.eq_active[lock] = 1
+        self.model.actuator_gainprm[ELBOW] = self.model.actuator_biasprm[ELBOW] = 0
+        self.data.qpos[ELBOW], self.data.qvel[ELBOW] = self.jammed, 0
+        mujoco.mj_forward(self.model, self.data)
 
     def reset(self, qpos=HOME):
         mujoco.mj_resetData(self.model, self.data)
         self.data.qpos[:] = qpos
+        if self.jammed is not None:
+            self.data.qpos[ELBOW] = self.jammed
         self.data.ctrl[:] = np.clip(qpos, self.low, self.high)
         mujoco.mj_forward(self.model, self.data)
 

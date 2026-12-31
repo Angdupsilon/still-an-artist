@@ -49,12 +49,14 @@ class Babbler:
         return step + self.rng.normal(0, JITTER * self.speed, size=6)
 
 
-def rollout(arm: Arm, seed: int, steps: int) -> dict:
-    """One episode. Frame t is what the camera sees before action t, so there is one
-    more frame than there are actions."""
+def rollout(arm: Arm, seed: int, steps: int, start=None) -> dict:
+    """One episode, from `start` or a random pose. Frame t is what the camera sees before action
+    t, so there is one more frame than there are actions.
+
+    Goals are always picked for a healthy arm. A jammed one isn't told, so it ends up elsewhere."""
     rng = np.random.default_rng(seed)
     babbler = Babbler(arm, rng)
-    arm.reset(babbler.random_pose())
+    arm.reset(babbler.random_pose() if start is None else start)
     log = {k: [] for k in ("image", "qpos", "qvel", "command", "pen", "action")}
 
     def observe():

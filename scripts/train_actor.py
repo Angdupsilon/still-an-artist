@@ -3,6 +3,9 @@
     python scripts/train_actor.py --data data/healthy --more data/healthy_more \\
         --reader runs/reader.pt --world runs/step2/change_past2_unroll10_s0.pt --out runs/step3
 
+Step 4 (jam) adds --begin, to carry on from a trained actor and critic, --only, to use a single
+episode of --data, and --jam, to lock the elbow in the progress drawings.
+
 Dreams start from real frames of random movement and follow random lines. No picture is used.
 At every check the arm also draws three simple shapes in the simulator, only to show progress:
 nothing is learned from them, and the last weights are kept, not the ones that drew best.
@@ -94,6 +97,8 @@ def train(args, guard, log):
     data = Episodes([args.data, *args.more], saved["grid"], device)
     count = len(load_latents(args.data, saved["grid"]))
     parts = {k: list(range(count)[s]) for k, s in split(count).items()}
+    if args.only is not None:
+        parts = dict(train=[args.only], val=[args.only])
     rules = Rules(horizon=args.horizon, sudden=args.sudden, stretch=args.stretch)
     starts = Starts(data, parts["train"] + list(range(count, len(data))), world.past, args.horizon)
     val = Starts(data, parts["val"], world.past, args.horizon)
@@ -103,6 +108,9 @@ def train(args, guard, log):
     torch.manual_seed(args.seed)
     size = dict(tokens=data.tokens, dim=data.dim, past=world.past)
     actor, critic, slow = (Net(**size).to(device) for Net in (Actor, Critic, Critic))
+    if args.begin:
+        old = torch.load(args.begin, map_location=device, weights_only=True)
+        actor.load_state_dict(old["state"]), critic.load_state_dict(old["critic"])
     slow.load_state_dict(critic.state_dict())
     slow.requires_grad_(False)
     nets = dict(actor=actor, critic=critic, slow=slow)
@@ -131,7 +139,7 @@ def train(args, guard, log):
     def check(step):
         nonlocal arms
         dream, still = check_dreams(dreamer, actor, val)
-        arms = arms or [Arm() for _ in sheet]
+        arms = arms or [Arm(jam=args.jam) for _ in sheet]
         records = perform(arms, list(sheet.values()), Robot(encoder, world, reader, actor, args.trust))
         drawn = {k: score(r) for k, r in zip(sheet, records)}
         history.append(dict(step=step, dream=dream, still=still, drawn=drawn))
@@ -181,7 +189,8 @@ def train(args, guard, log):
             save(step)
 
     details = dict(seed=args.seed, steps=args.steps, world=str(args.world), reader=str(args.reader),
-                   rules=vars(rules), trust=args.trust)
+                   rules=vars(rules), trust=args.trust, jam=args.jam,
+                   begin=args.begin and str(args.begin), only=args.only, data=str(args.data))
     (args.out / f"{name}.json").write_text(json.dumps(dict(**details, history=history), indent=1))
     torch.save(dict(config=actor.config, state=actor.state_dict(), critic=critic.state_dict(),
                     **details), args.out / f"{name}.pt")
@@ -195,6 +204,9 @@ def main():
     p.add_argument("--reader", type=Path, required=True)
     p.add_argument("--world", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--begin", type=Path, help="carry on from this trained actor and critic")
+    p.add_argument("--only", type=int, help="use just this episode of --data")
+    p.add_argument("--jam", type=float, help="lock the elbow at this angle in progress drawings")
     p.add_argument("--name", help="file name for this run; the seed if left out")
     p.add_argument("--horizon", type=int, default=Rules.horizon, help="steps per dream")
     p.add_argument("--sudden", type=float, default=Rules.sudden, help="penalty for sudden moves")

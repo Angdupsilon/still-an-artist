@@ -15,7 +15,7 @@ import torch
 from .actor import AHEAD, JAW_SPEED, MAX_DELTA, apply
 from .artist import SPACING, Drawing
 from .encoder import shrink
-from .sim import HOME, JAW_CLOSED, JAW_OPEN, Arm
+from .sim import ELBOW, HOME, JAW_CLOSED, JAW_OPEN, Arm
 
 # The middle of the sheet (m). All 16 x 16 cm of it can be reached with a healthy elbow and
 # with one stuck at 0.74, 1.0, 1.3 or 1.68 rad.
@@ -91,8 +91,8 @@ class Robot:
 
 
 class AnswerKey:
-    """A controller that is told every joint angle and the true pen position: the most that
-    could be hoped for."""
+    """A controller that is told every joint angle, the true pen position and whether the elbow
+    is jammed: the most that could be hoped for."""
 
     needs_eyes = False
 
@@ -108,6 +108,8 @@ class AnswerKey:
             jac = np.zeros((3, arm.model.nv))
             mujoco.mj_jacSite(arm.model, arm.data, jac, None, arm.model.site("pen").id)
             jac = jac[:, :5]
+            if arm.jammed is not None:
+                jac[:, ELBOW] = 0
             move = jac.T @ np.linalg.solve(jac @ jac.T + 1e-4 * np.eye(3), dot[0] - arm.pen)
             moves.append(np.clip(move, -MAX_DELTA, MAX_DELTA))
         command, moves, jaw_goal = (torch.as_tensor(np.asarray(x), dtype=torch.float64)

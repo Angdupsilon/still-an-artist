@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from still_an_artist.babble import rollout
-from still_an_artist.sim import WORKSPACE, Arm, Camera
+from still_an_artist.sim import ELBOW, HOME, WORKSPACE, Arm, Camera
 
 
 @pytest.fixture(scope="module")
@@ -55,3 +55,45 @@ def test_rollout_is_repeatable_and_actions_replay(arm):
     for k in a:
         assert np.array_equal(a[k], b[k])
     assert np.allclose(np.diff(a["command"], axis=0), a["action"], atol=1e-6)
+
+
+@pytest.mark.parametrize("angle", [1.68, 0.74])
+def test_a_jammed_elbow_ignores_its_commands_and_nothing_else_does(angle):
+    healthy, jammed = Arm(), Arm(jam=angle)
+    assert jammed.qpos[ELBOW] == angle
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        delta = rng.uniform(-0.1, 0.1, 6)
+        healthy.step(delta), jammed.step(delta)
+        assert abs(jammed.qpos[ELBOW] - angle) < 0.005
+        assert np.allclose(healthy.command, jammed.command)  # the robot can't tell from these
+    jammed.reset(HOME)  # clear of the table
+    for step in range(20):
+        jammed.step(np.full(6, 0.03) * (step < 10))
+    gap = np.abs(jammed.qpos - jammed.command)
+    assert np.delete(gap, ELBOW).max() < 0.1 < gap[ELBOW]  # the other joints still follow theirs
+
+    elbow_only = np.eye(6)[ELBOW] * 0.1
+    for arm, moves in ((healthy, True), (jammed, False)):
+        arm.reset()
+        before = arm.pen
+        for _ in range(5):
+            arm.step(elbow_only)
+        other = Arm(jam=arm.jammed)
+        for _ in range(5):
+            other.step(np.zeros(6))
+        assert (np.linalg.norm(arm.pen - other.pen) > 0.02) == moves
+        assert np.linalg.norm(arm.pen - before) < 0.2
+
+
+def test_the_elbow_can_jam_where_it_is_during_a_run():
+    arm = Arm()
+    for _ in range(10):
+        arm.step(np.eye(6)[ELBOW] * 0.05)
+    at, pen = arm.qpos[ELBOW], arm.pen
+    assert at > HOME[ELBOW] + 0.3
+    arm.jam_elbow()
+    assert np.allclose(arm.pen, pen, atol=1e-3)
+    for _ in range(10):
+        arm.step(np.eye(6)[ELBOW] * -0.1)
+    assert abs(arm.qpos[ELBOW] - at) < 0.005

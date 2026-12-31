@@ -2,6 +2,8 @@
 
     python scripts/collect.py --out data/healthy --episodes 400
     python scripts/collect.py --out data/healthy_more --episodes 3000 --seed 1 --latents-only
+    python scripts/collect.py --out data/jam1.68/minutes --jam 1.68 --from-home \\
+        --episodes 3 --steps 640 --latents-only
 
 Writes images.npy, patches.npy (all 256 DINOv2 patches, float16), latents4.npy (shrunk to
 4 x 4) and state.npz. Only the latents are model inputs; state.npz holds the simulator's
@@ -24,16 +26,16 @@ import numpy as np
 
 from still_an_artist.babble import rollout
 from still_an_artist.guard import Guard, LowMemory
-from still_an_artist.sim import Arm, Camera
+from still_an_artist.sim import HOME, Arm, Camera
 
 ROUND = 25  # episodes
 
 _arm = None
 
 
-def _start(camera):
+def _start(camera, jam):
     global _arm
-    _arm = Arm(camera)
+    _arm = Arm(camera, jam=jam)
 
 
 def _run(job):
@@ -47,6 +49,9 @@ def main():
     p.add_argument("--steps", type=int, default=100)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--fovy", type=float, default=Camera.fovy, help="smaller zooms in")
+    p.add_argument("--jam", type=float, help="lock the elbow at this angle (rad)")
+    p.add_argument("--from-home", action="store_true",
+                   help="start where drawings start, not at a random pose")
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--latents-only", action="store_true", help="don't keep images or patches")
     p.add_argument("--cap-gb", type=float, default=2, help="most GPU memory torch may use")
@@ -77,15 +82,16 @@ def main():
         patches = array("patches", np.float16, 256, encoder.dim)
 
     began = time.time()
-    jobs = [(args.seed * 1_000_000 + i, args.steps) for i in range(args.episodes)]
-    with mp.get_context("spawn").Pool(args.workers, _start, (camera,)) as pool:
+    start = HOME if args.from_home else None
+    jobs = [(args.seed * 1_000_000 + i, args.steps, start) for i in range(args.episodes)]
+    with mp.get_context("spawn").Pool(args.workers, _start, (camera, args.jam)) as pool:
         # In rounds, so rendered frames can't pile up in memory faster than they're encoded.
         for first in range(finished * ROUND, len(jobs), ROUND):
             state = {}
             for i, episode in enumerate(pool.imap(_run, jobs[first : first + ROUND]), first):
                 guard.check()
                 frames = episode.pop("image")
-                full = torch.cat([encoder.patches(x) for x in np.array_split(frames, 2)])
+                full = torch.cat([encoder.patches(x) for x in np.array_split(frames, -(-len(frames) // 64))])
                 latents[i] = shrink(full, 4).half().cpu()
                 if not args.latents_only:
                     images[i], patches[i] = frames, full.half().cpu()
@@ -101,7 +107,7 @@ def main():
     np.savez(args.out / "state.npz", **{k: np.concatenate([p[k] for p in parts]) for k in parts[0].files})
     shutil.rmtree(rounds)
 
-    meta = dict(encoder=MODEL, camera=dataclasses.asdict(camera), seed=args.seed)
+    meta = dict(encoder=MODEL, camera=dataclasses.asdict(camera), seed=args.seed, jam=args.jam)
     (args.out / "meta.json").write_text(json.dumps(meta, indent=2))
 
 
