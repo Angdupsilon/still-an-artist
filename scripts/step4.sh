@@ -1,8 +1,9 @@
 #!/bin/sh
 # Step 4 from start to finish, on a shared machine: jam the elbow, let the arm move for 64
 # seconds, update the world model on that, dream again, and draw the test pictures. The control
-# does the same without the update. Run from the code folder, after step3.sh. Finished parts are
-# skipped, so it is safe to run again.   scripts/step4.sh 1.68 0.74
+# does the same without the update. Then map how much a jam hurts at each angle. Run from the
+# code folder, after step3.sh. Finished training is skipped, so it is safe to run again.
+#   scripts/step4.sh 1.68 0.74
 set -e
 PYTHON=${PYTHON:-python}; DATA=${DATA:-data}; RUNS=${RUNS:-runs}
 export MUJOCO_GL=egl HF_HUB_DISABLE_PROGRESS_BARS=1
@@ -36,3 +37,6 @@ for jam in "${@:-1.68}"; do
   draw --world "$T"/world?.pt --actor "$T"/new?.pt --out "$T/pictures/new"
   draw --world "$OLD" --actor "$T"/old?.pt --out "$T/pictures/old"
 done
+
+echo "== how much a jam hurts at each angle"
+"$PYTHON" scripts/scan_jams.py --reader "$READER" --world "$OLD" --actor "$S3"/s?.pt --out "$RUNS/step4"

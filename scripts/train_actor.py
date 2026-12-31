@@ -65,17 +65,6 @@ class Starts:
         return latents, self.data.state["action"][e, t - 1], self.data.state["command"][e, t]
 
 
-class Both:
-    """Half the dreams from one set of moments, half from another."""
-
-    def __init__(self, one, other):
-        self.one, self.other = one, other
-
-    def draw(self, count, generator=None):
-        parts = zip(self.one.draw(count - count // 2, generator), self.other.draw(count // 2, generator))
-        return tuple(torch.cat(p) for p in parts)
-
-
 def jaw_goals(jaw, count):
     """Mostly stay open or closed, sometimes switch."""
     flips = torch.rand(len(jaw), count, device=jaw.device) < 0.04
@@ -115,10 +104,6 @@ def train(args, guard, log):
     val = Starts(data, parts["val"], world.past, args.horizon)
     dreamer = Dreamer(world, reader, rules)
     log(f"{len(starts.all):,} starting moments, {len(starts.near):,} of them near the sheet")
-    if args.memories:
-        past = Episodes(args.memories, saved["grid"], device)
-        starts = Both(starts, Starts(past, range(len(past)), world.past, args.horizon))
-        log(f"and {len(starts.other.all):,} from memory")
 
     torch.manual_seed(args.seed)
     size = dict(tokens=data.tokens, dim=data.dim, past=world.past)
@@ -205,8 +190,7 @@ def train(args, guard, log):
 
     details = dict(seed=args.seed, steps=args.steps, world=str(args.world), reader=str(args.reader),
                    rules=vars(rules), trust=args.trust, jam=args.jam,
-                   begin=args.begin and str(args.begin), only=args.only, data=str(args.data),
-                   memories=[str(m) for m in args.memories or []])
+                   begin=args.begin and str(args.begin), only=args.only, data=str(args.data))
     (args.out / f"{name}.json").write_text(json.dumps(dict(**details, history=history), indent=1))
     torch.save(dict(config=actor.config, state=actor.state_dict(), critic=critic.state_dict(),
                     **details), args.out / f"{name}.pt")
@@ -222,8 +206,6 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--begin", type=Path, help="carry on from this trained actor and critic")
     p.add_argument("--only", type=int, help="use just this episode of --data")
-    p.add_argument("--memories", type=Path, nargs="*",
-                   help="earlier movement, from before the jam, to begin half of the dreams from")
     p.add_argument("--jam", type=float, help="lock the elbow at this angle in progress drawings")
     p.add_argument("--name", help="file name for this run; the seed if left out")
     p.add_argument("--horizon", type=int, default=Rules.horizon, help="steps per dream")

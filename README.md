@@ -1,7 +1,7 @@
 # Still an Artist
 
 A simulated SO-100 arm that draws any picture you show it. Then its elbow jams and the
-drawing falls apart. It moves for about a minute, practises in its dreams, and draws again.
+drawing gets worse. It moves for about a minute, practises in its dreams, and draws again.
 
 The question behind it: can a robot relearn only its own body while everything else stays
 the same?
@@ -16,7 +16,7 @@ movement is learned.
 | 1. See | the reader finds the pen to about 1 cm from 4 × 4 patches | **Passed: 0.71 cm** |
 | 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
 | 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** |
-| 4. Jam | drawings recover after a minute of movement and new dreams | not started |
+| 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Elbow at 1.68 rad: passed, but the jam barely hurt. At 0.74 rad: 1.11 → 0.64 cm, most of the way back to 0.47** |
 
 ## How it works
 
@@ -146,6 +146,67 @@ from its dot.
 
 Full numbers, including the trial runs: `results/step3.json`.
 
+## Step 4: can it relearn only its own body?
+
+The elbow is locked at one angle and its motor goes limp. Commands to it still count as sent, but
+do nothing, and nothing tells the robot. Then:
+
+1. The arm moves randomly for 64 seconds, picking its goals as if it were healthy.
+2. The world model is updated on those 640 commands. Only the 2,688 weights that read actions
+   change, out of 7.4 million.
+3. The actor and critic carry on dreaming for 600 steps, starting from moments of that minute.
+
+The artist, the ViT and the reader never change. The control does the same dreaming from the same
+minute, but with the old world model. Each of the three actors from Step 3 got its own minute.
+
+Average distance of the pen from its dot, over the four test pictures (each actor, then the mean):
+
+| | Elbow stuck at 1.68 rad | Elbow stuck at 0.74 rad |
+| --- | ---: | ---: |
+| Before the jam | 0.46, 0.47, 0.47 → **0.47 cm** | the same |
+| Jammed | 0.50, 0.54, 0.54 → **0.53 cm** | 1.19, 1.11, 1.04 → **1.11 cm** |
+| World model updated, no new dreams | 0.47, 0.49, 0.49 → **0.48 cm** | 1.19, 1.06, 0.99 → **1.08 cm** |
+| **Updated, then dreamed** | 0.43, 0.44, 0.43 → **0.43 cm** | 0.58, 0.71, 0.64 → **0.64 cm** |
+| Control: dreamed with the old model | 0.62, 0.79, 0.54 → **0.65 cm** | 1.16, 0.88, 0.94 → **0.99 cm** |
+| Controller told everything, jam included | under 0.03 cm | under 0.03 cm |
+
+![Drawings with the elbow stuck at 0.74 rad, first actor](results/step4_074.png)
+
+- **Updating the body model is what makes the dreams useful.** The updated model beat the control
+  on all 12 drawings (3 repeats, 4 pictures) at both angles. By the end of its dreams the control
+  thinks it is within 0.2 cm of the dot, while at 0.74 rad the real arm is 1 cm off.
+- **It takes both parts.** Updating the world model without new dreams changes little.
+- **1.68 rad is hardly a jam for this arm.** The actors already draw with the elbow between about
+  1.4 and 1.8 rad, so locking it there costs them 0.06 cm. The prototype lost far more at the same
+  angle (0.6 to 2.7 cm).
+- **At 0.74 rad it does not get all the way back.** It recovers 72% of what the jam cost. What is
+  left looks like seeing again: in these poses the reader is 0.63 cm off, against 0.42 cm before
+  the jam, and it is not allowed to change.
+- **The jam does not ruin the drawings.** Even at 0.74 rad they are lopsided but recognisable, as
+  the arm sees its mistakes in every frame and keeps correcting them. The prototype was 6.4 cm off
+  at this angle.
+
+How much a jam hurts, before any relearning, on the three practice shapes (healthy: 0.44 cm):
+
+| Elbow stuck at (rad) | 0.5 | 0.74 | 0.9 | 1.1 | 1.3 | 1.5 | 1.68 | 1.9 | 2.1 | 2.3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pen from its dot (cm) | 1.29 | 1.12 | 1.06 | 0.96 | 0.85 | 0.77 | 0.47 | 0.51 | 0.86 | 1.45 |
+| Controller told everything (cm) | 0.46 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.02 | 0.21 |
+
+At 0.5 and 2.3 rad even that controller cannot reach every dot, so those two jams cannot be fully
+recovered from.
+
+**How the settings were chosen.** All at two other angles, 1.5 and 0.9 rad, on the practice shapes
+and one minute each. 1.68 and 0.74 rad were then run once.
+
+- Updating every weight of the world model memorises the minute. The pen error after 10 dreamed
+  steps fell from 5.3 to 3.2 cm, against 1.4 cm when only the action weights change (1.5 rad).
+  For comparison, the healthy arm in Step 2 was at 1.1 cm.
+- A stronger penalty for extreme poses did not help, and nor did starting half of the dreams from
+  healthy movement (tried briefly, at 0.9 rad only).
+
+Full numbers: `results/step4.json`. The same figure for 1.68 rad: `results/step4_168.png`.
+
 ## Run it
 
 ```bash
@@ -165,6 +226,9 @@ PYTHON=.venv/bin/python scripts/step2.sh
 
 # Step 3 in full: three actors, then the four test pictures.
 PYTHON=.venv/bin/python scripts/step3.sh
+
+# Step 4 in full: both jams, each with its control.
+PYTHON=.venv/bin/python scripts/step4.sh 1.68 0.74
 ```
 
 The full Step 1 collection used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
