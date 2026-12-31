@@ -58,6 +58,8 @@ def main():
             show = lambda n: " ".join(f"{r[n]:.2f}" for r in repeats) + f" = {np.mean([r[n] for r in repeats]):.3f}"
             print(f"  {STAGES[k]:28s} off {show('off')}   line {show('line')}   missed {show('missed')}   reader {show('reader')}")
 
+        if "Pitch" in top.name:
+            continue  # plot_overlay.py draws the shoulder, whose lines fall outside this crop
         names = list(next(iter(scores["healthy"].values())))
         fig, axes = plt.subplots(len(SHOWN) + 1, len(names), dpi=150,
                                  figsize=(2.3 * len(names), 2.45 * (len(SHOWN) + 1)))

@@ -1,7 +1,7 @@
 # Still an Artist
 
-A simulated SO-100 arm that draws any picture you show it. Then its elbow jams and the
-drawing gets worse. It moves for about a minute, practises in its dreams, and draws again.
+A simulated SO-100 arm that draws any picture you show it. Then its shoulder jams and the
+drawing goes wrong. It moves for about a minute, practises in its dreams, and draws again.
 
 The question behind it: can a robot relearn only its own body while everything else stays
 the same?
@@ -16,7 +16,7 @@ movement is learned.
 | 1. See | the reader finds the pen to about 1 cm from 4 × 4 patches | **Passed: 0.71 cm** |
 | 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
 | 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** |
-| 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Elbow at 1.68 rad: passed, but the jam barely hurt. At 0.74 rad: 1.11 → 0.64 cm, most of the way back to 0.47** |
+| 4. Jam | drawings recover after a minute of movement and new dreams, and more than without updating the world model | **Shoulder stuck: 4.14 → 0.96 cm, the control 2.79. Better than the control at every jam, but only the mildest one (elbow at 1.68 rad) got all the way back to 0.47** |
 
 ## How it works
 
@@ -148,7 +148,7 @@ Full numbers, including the trial runs: `results/step3.json`.
 
 ## Step 4: can it relearn only its own body?
 
-The elbow is locked at one angle and its motor goes limp. Commands to it still count as sent, but
+One joint is locked at one angle and its motor goes limp. Commands to it still count as sent, but
 do nothing, and nothing tells the robot. Then:
 
 1. The arm moves randomly for 64 seconds, picking its goals as if it were healthy.
@@ -158,6 +158,31 @@ do nothing, and nothing tells the robot. Then:
 
 The artist, the ViT and the reader never change. The control does the same dreaming from the same
 minute, but with the old world model. Each of the three actors from Step 3 got its own minute.
+
+### The shoulder, stuck at -1.4 rad
+
+![Before the jam, jammed, relearned and the control, first actor](results/step4_shoulder.png)
+
+| Four test pictures (each actor, then the mean) | Pen from its dot | Ink from the nearest line |
+| --- | ---: | ---: |
+| Before the jam | 0.46, 0.47, 0.47 → **0.47 cm** | 0.24 cm |
+| Jammed | 4.52, 4.85, 3.05 → **4.14 cm** | 1.30 cm |
+| World model updated, no new dreams | 4.48, 4.83, 2.98 → **4.10 cm** | 1.29 cm |
+| **Updated, then dreamed** | 1.06, 0.87, 0.95 → **0.96 cm** | 0.38 cm |
+| Control: dreamed with the old model | 3.08, 3.32, 1.97 → **2.79 cm** | 0.99 cm |
+| Controller told everything, jam included | under 0.04 cm | under 0.04 cm |
+
+- **Relearning undoes 87% of the damage, the control 37%.** The updated model beat the control on all
+  12 drawings.
+- **It is still twice as far off as before the jam.** Most of what is left is depth: the pen sits about
+  0.65 cm too far from the robot, which hardly shows from the front. The reader is also worse in these
+  poses (0.66 cm off, against 0.42 cm).
+- **The minute itself seems to matter,** though three repeats can't prove it. The world model's error after 10 dreamed steps fell from 6.1 to
+  1.9 cm with the second minute, which spent the most time near the sheet (117 of 640 moments), and
+  only to about 3.4 cm with the other two (15 and 10). The second repeat also drew best.
+- Nothing was tuned for the shoulder. It ran once, with the settings chosen for the elbow (below).
+
+### The elbow
 
 Average distance of the pen from its dot, over the four test pictures (each actor, then the mean):
 
@@ -197,7 +222,7 @@ At 0.5 and 2.3 rad even that controller cannot reach every dot, so those two jam
 recovered from.
 
 **How the settings were chosen.** All at two other angles, 1.5 and 0.9 rad, on the practice shapes
-and one minute each. 1.68 and 0.74 rad were then run once.
+and one minute each. The three jams above were then run once.
 
 - Updating every weight of the world model memorises the minute. The pen error after 10 dreamed
   steps fell from 5.3 to 3.2 cm, against 1.4 cm when only the action weights change (1.5 rad).
@@ -209,7 +234,7 @@ Full numbers: `results/step4.json`. The same figure for 1.68 rad: `results/step4
 
 ### Would another joint break it more?
 
-No elbow jam ruins a drawing, so each of the other joints was locked too, with no relearning yet. The
+No elbow jam ruins a drawing, so each of the other joints was locked too, with no relearning. The
 figure shows each joint at its worst angle where a controller told everything can still draw all
 four pictures (within 0.04 cm). Grey is what was wanted, blue is what the first actor drew.
 
@@ -227,9 +252,8 @@ four pictures (within 0.04 cm). Grey is what was wanted, blue is what the first 
   sit about 3 cm too low and lean out of the drawing plane. You can still tell what they are.
 - **It has to be stuck far from where it draws.** The actors draw with the shoulder between about
   -2.1 and -1.8 rad. Stuck in that range it costs much less.
-- **It should be recoverable, but that is not tested.** Everything stays in reach, the reader is
-  0.51 cm off in those poses, and random movement keeps the hand in the workspace 80% of the time
-  (38% with the elbow at 0.74 rad), though only 8% of it is near the sheet.
+- **It leaves something to relearn from.** Random movement keeps the hand in the workspace 80% of the
+  time (38% with the elbow at 0.74 rad), though only 8% of it is near the sheet.
 - **The base is not an option.** With it locked the hand can't move sideways, and even the controller
   told everything misses by 3 to 10 cm.
 
@@ -270,8 +294,8 @@ PYTHON=.venv/bin/python scripts/step2.sh
 # Step 3 in full: three actors, then the four test pictures.
 PYTHON=.venv/bin/python scripts/step3.sh
 
-# Step 4 in full: both jams, each with its control.
-PYTHON=.venv/bin/python scripts/step4.sh 1.68 0.74
+# Step 4 in full: every jam with its control, then the map of joints and angles.
+PYTHON=.venv/bin/python SCAN=1 scripts/step4.sh Elbow:1.68 Elbow:0.74 Pitch:-1.4
 ```
 
 The full Step 1 collection used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
