@@ -15,7 +15,7 @@ movement is learned.
 | --- | --- | --- |
 | 1. See | the reader finds the pen to about 1 cm from 4 × 4 patches | **Passed: 0.71 cm** |
 | 2. Predict | the world model beats copying the current latent over 10 steps | **Passed: 1.13 cm off after 10 steps, copying 7.49 cm** |
-| 3. Dream | the arm draws a picture it never trained on | not started |
+| 3. Dream | the arm draws a picture it never trained on | **Passed: 4 pictures, ink 0.24 cm from the lines** |
 | 4. Jam | drawings recover after a minute of movement and new dreams | not started |
 
 ## How it works
@@ -30,6 +30,12 @@ movement is learned.
   position. The pen is the tip of the fixed jaw, which stays put when the gripper opens.
 - **World model** (`world_model.py`): a small transformer (7.4 million weights) that takes the
   last two latents and actions and predicts the next latent. It never predicts pixels.
+- **Actor and critic** (`actor.py`, `dream.py`): trained only inside the world model. The actor
+  makes a small change to the last command of the five arm joints; the critic predicts the
+  reward to come. They see latents, the reader's guess, the last action and the next three
+  dots, never the measured joint angles.
+- **Studio** (`studio.py`): where the arm really draws, on a flat sheet of air 32 cm in front of
+  the robot. A simple rule closes the jaw to draw and opens it to lift.
 
 ![Four test pictures and the strokes the artist plans for them](results/artist.png)
 
@@ -101,6 +107,45 @@ differ in about 1% of pixels, but that moves the latents by 0.11 of their varian
 as a real step of movement. A reader trained on Spark frames went from 0.71 to 0.85 cm on Mac
 frames. All training and test frames here were rendered on the Sparks.
 
+## Step 3: can it learn to draw by dreaming?
+
+The actor practised only in 10-step dreams. Each starts from a real moment of random movement
+and follows a random line. The reward is minus the distance to the next dot, minus penalties for
+sudden moves and for nearing the edge of the poses it has practised. It saw no pictures, and
+the simulator was used only to check progress on three practice shapes (a square with a
+circle, a star and a spiral). Those shapes were used to choose settings.
+
+Then three actors, trained from different random starts, drew four pictures none of them had
+trained on, from camera frames alone:
+
+![Four pictures and how each of the three actors drew them](results/step3.png)
+
+| Average over the four pictures | Pen from its dot | Ink from the nearest line | Picture from the nearest ink |
+| --- | ---: | ---: | ---: |
+| Actor 1 | 0.46 cm | 0.25 cm | 0.23 cm |
+| Actor 2 | 0.47 cm | 0.24 cm | 0.23 cm |
+| Actor 3 | 0.47 cm | 0.24 cm | 0.23 cm |
+| Controller told the joint angles and pen position | 0.03 cm | 0.03 cm | 0.02 cm |
+
+"Pen from its dot" is in 3D and at the moment the pen was due there. The other two are measured
+on the sheet and ignore timing. Before training, on the practice shapes, the pen was 8 to 10 cm
+from its dot.
+
+- **What limits it is seeing, not moving.** While drawing, the reader is 0.42 cm off, almost as
+  much as the pen. The arm puts the pen where it believes the dot is.
+- **Expectation steadies the lines.** Frame-to-frame jitter in the reader was being drawn as
+  wobble. The robot now moves the world model's expected frame halfway to the one it sees. On
+  held-out random movement that cuts the reader's error from 0.48 to 0.42 cm and halves its
+  jumps. The amount was chosen there, not on drawings.
+- **It needed a reason to stay in familiar poses.** Without the last penalty the wrist slowly
+  rolled to its limit, where the reader is worse (0.71 cm near the sheet, against about 0.42).
+  With both fixes, the pen on the practice shapes went from about 0.6 to 0.45 cm.
+- Lines are still visibly wobbly, small details such as the fish's eye suffer most, and stray
+  specks appear where the jaw closes a little early or late.
+- All four pictures are clean and simple. Real emoji and logos have not been tried.
+
+Full numbers, including the trial runs: `results/step3.json`.
+
 ## Run it
 
 ```bash
@@ -117,11 +162,15 @@ uv venv -p 3.12 && uv pip install -e . pytest
 # Step 2 in full: collect 3,000 more episodes, refit the reader, train both world models.
 # Needs data/healthy (the full Step 1 collection) and an NVIDIA GPU.
 PYTHON=.venv/bin/python scripts/step2.sh
+
+# Step 3 in full: three actors, then the four test pictures.
+PYTHON=.venv/bin/python scripts/step3.sh
 ```
 
 The full Step 1 collection used `--episodes 400 --steps 100` and took about 6 minutes on a DGX Spark. Set
 `MUJOCO_GL=egl` there. `scripts/sync.sh <host>` copies the code over. The training
 scripts cap their GPU memory and quit if the machine runs low, because the Sparks are shared.
+On our Sparks, `. scripts/spark_env.sh` first: it keeps everything a run writes in the folder that holds `code/`.
 `scripts/patiently.sh` starts them again once there is room, and they continue where they
 stopped.
 
