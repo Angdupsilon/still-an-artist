@@ -48,6 +48,7 @@ def main():
                    help="training images; 0 means all of them")
     p.add_argument("--seeds", type=int, default=3)
     p.add_argument("--steps", type=int, default=6000)
+    p.add_argument("--hidden", type=int, default=512, help="width of the reader")
     p.add_argument("--no-linear", action="store_true",
                    help="skip the linear baseline, which needs a lot of memory at 8x8")
     p.add_argument("--cap-gb", type=float, default=4, help="most GPU memory we may use")
@@ -70,7 +71,7 @@ def main():
         )
 
     for grid in args.grids:
-        data = Episodes([args.data, *args.more], grid, device)
+        data = Episodes([args.data, *args.more], grid)  # joined off the GPU, to stay under the cap
         # Test and validation episodes always come from --data; extra folders only train.
         episodes = len(load_latents(args.data, grid))
         parts = {k: np.arange(s.start, s.stop) for k, s in split(episodes).items()}
@@ -78,16 +79,16 @@ def main():
         def take(which, stride=1):
             e, t = which[:, None], np.arange(0, data.steps, stride)[None]
             pen, elbow = data.state["pen"][which][:, ::stride], data.state["qpos"][which][:, ::stride, 2]
-            return data.latents(e, t).flatten(0, 1), pen.flatten(0, 1), elbow.flatten()
+            return [data.latents(e, t).flatten(0, 1), pen.flatten(0, 1), elbow.flatten()]
 
         *train, _ = take(parts["train"])
         if args.more:  # neighbouring frames are nearly the same, so every fourth will do
             more = take(np.arange(episodes, len(data)), stride=4)
             train = [torch.cat(pair) for pair in zip(train, more)]
-        latent, pen = train
+        latent, pen = (x.to(device) for x in train)
         train = torch.arange(len(latent), device=device)
-        *val, _ = take(parts["val"])
-        *test, elbow = take(parts["test"])
+        val = [x.to(device) for x in take(parts["val"])[:2]]
+        *test, elbow = (x.to(device) for x in take(parts["test"]))
         inside = torch.from_numpy(in_workspace(test[1].cpu())).to(device)
         on_sheet = torch.from_numpy(in_workspace(test[1].cpu(), ON_SHEET)).to(device)
         print(f"grid {grid}x{grid}: {len(train)} training images, "
@@ -106,7 +107,7 @@ def main():
                     err = (ridge(test[0]) - test[1]) * 100
                     record(dict(grid=grid, images=size, model="linear", seed=seed,
                                 **score(err, inside, back)))
-                reader = fit(latent, pen, pick, val, steps=args.steps, seed=seed)
+                reader = fit(latent, pen, pick, val, steps=args.steps, seed=seed, hidden=args.hidden)
                 err = error_cm(reader, *test)
                 row = dict(grid=grid, images=size, model="reader", seed=seed,
                            **score(err, inside, back))

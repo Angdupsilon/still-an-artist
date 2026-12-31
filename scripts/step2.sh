@@ -9,9 +9,15 @@ if [ ! -f "$DATA/healthy_more/meta.json" ]; then
   scripts/patiently.sh "$PYTHON" scripts/collect.py --out "$DATA/healthy_more" \
     --episodes 3000 --steps 100 --seed 1 --latents-only
 fi
+# Only for the reader: the pen stays near the sheet, where the drawing happens.
+if [ ! -f "$DATA/healthy_sheet/meta.json" ]; then
+  scripts/patiently.sh "$PYTHON" scripts/collect.py --out "$DATA/healthy_sheet" \
+    --episodes 3000 --steps 100 --seed 2 --near-sheet --latents-only
+fi
 if [ ! -f "$RUNS/reader.pt" ]; then
   scripts/patiently.sh "$PYTHON" scripts/train_reader.py --data "$DATA/healthy" \
-    --more "$DATA/healthy_more" --out "$RUNS/reader" --sizes 0 --seeds 1 --steps 12000 --no-linear
+    --more "$DATA/healthy_more" "$DATA/healthy_sheet" --out "$RUNS/reader" --sizes 0 --seeds 1 \
+    --steps 100000 --hidden 1024 --no-linear
   cp "$RUNS"/reader/reader_g4_n*_s0.pt "$RUNS/reader.pt"
 fi
 scripts/patiently.sh "$PYTHON" scripts/train_world.py --data "$DATA/healthy" \
