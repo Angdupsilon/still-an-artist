@@ -29,7 +29,7 @@ def main():
     p.add_argument("pictures", type=Path, nargs="*")
     p.add_argument("--shapes", action="store_true")
     p.add_argument("--reader", type=Path)
-    p.add_argument("--world", type=Path)
+    p.add_argument("--world", type=Path, nargs="*", help="one for all actors, or one for each")
     p.add_argument("--actor", type=Path, nargs="*", default=[])
     p.add_argument("--trust", type=float, nargs="*", default=[1.0],
                    help="weight of a new frame against the one the world model expected")
@@ -51,11 +51,14 @@ def main():
         Guard(cap_gb=2, min_free_gb=6, start_gb=10)
         device = pick_device()
         encoder = Encoder(device=device)
-        reader, world = load_reader(args.reader, device)[0], load_world_model(args.world, device)[0]
-        for path in args.actor:
+        reader = load_reader(args.reader, device)[0]
+        worlds = [load_world_model(w, device)[0] for w in args.world]
+        if len(worlds) == 1:
+            worlds *= len(args.actor)
+        for path, world in zip(args.actor, worlds, strict=True):
             for trust in args.trust:
                 name = path.stem + (f"_trust{trust:g}" if len(args.trust) > 1 else "")
-                robots[name] = lambda path=path, trust=trust: Robot(
+                robots[name] = lambda path=path, world=world, trust=trust: Robot(
                     encoder, world, reader, load_actor(path, device)[0], trust)
 
     args.out.mkdir(parents=True, exist_ok=True)
