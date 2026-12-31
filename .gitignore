@@ -11,3 +11,4 @@ MUJOCO_LOG.TXT
 videos/*.mp4
 videos/replies/
 .spark
+videos/*.png

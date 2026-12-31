@@ -4,6 +4,7 @@ that were recorded while it drew from its own camera, and the ink is where its p
     python scripts/film.py story runs/sharper runs/film --out videos/broken_shoulder.mp4
     python scripts/film.py years runs/sharper runs/film --out videos/2027.mp4
     python scripts/film.py story runs/sharper runs/film --still 12.5 --out frame.png
+    python scripts/film.py years runs/sharper runs/film --strip --out videos/new_year_2027.png
 
 Needs ffmpeg, and runs/film from draw.py and record_dreams.py.
 """
@@ -428,7 +429,7 @@ def scene(stage, seconds, act, lines, foot="Simulation", start=TALE, stop=CLOSE,
     return seconds, frame
 
 
-def years(stage, runs, film):
+def years(stage, runs, film, still=False):
     """The New Year story. Every movement and dream in it was recorded; only the words are made up."""
     i, old, new = REPEAT, EXAMPLES / "2026.png", EXAMPLES / "2027.png"
     before = Take(runs / f"step3/pictures/s{i}_heart.npz", EXAMPLES / "heart.png")
@@ -477,7 +478,7 @@ def years(stage, runs, film):
     both = Image.new("RGB", (900, 440), tuple(int(255 * c) for c in BACK))
     both.paste(sketch(stuck, 440), (0, 0))
     both.paste(sketch(after, 440), (460, 0))
-    fast = "Simulation  ·  {}× speed".format
+    fast = lambda speed: "Simulation" + (f"  ·  {speed}× speed" if not still else "")
     length = lambda take, speed: len(take) / 10 / speed
     return [
         scene(stage, length(before, 5) + 0.9, draws(before, 5, False),
@@ -497,6 +498,21 @@ def years(stage, runs, film):
               fast(9)),
         ending(both),
     ]
+
+
+# The New Year story as one picture: which shot, and how many seconds in (or before its end).
+PANELS = [(0, -0.5), (1, 1.56), (2, 2.5), (2, -0.5), (3, 0.9), (4, 2.6), (5, -0.5), (6, -0.5), (7, -0.1)]
+
+
+def strip(shots, side=720, gap=12, across=3):
+    """Nine moments of the story, read like a comic."""
+    down = -(-len(PANELS) // across)
+    image = Image.new("RGB", (across * (side + gap) - gap, down * (side + gap) - gap), (58, 63, 76))
+    for n, (k, t) in enumerate(PANELS):
+        seconds, frame = shots[k]
+        panel = frame(t if t >= 0 else seconds + t).convert("RGB").resize((side, side), Image.LANCZOS)
+        image.paste(panel, (n % across * (side + gap), n // across * (side + gap)))
+    return image
 
 
 def ending(picture, seconds=4.6):
@@ -520,8 +536,15 @@ def main():
     p.add_argument("runs", type=Path, help="where step3 and step4 are")
     p.add_argument("film", type=Path, help="where the dreams and the drawn years are")
     p.add_argument("--still", type=float, nargs="*", help="save only these moments (s), as pictures")
+    p.add_argument("--strip", action="store_true", help="save the New Year story as one picture of nine panels")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
+    if args.strip and args.which != "years":
+        p.error("--strip is only for the New Year story")
+    if args.strip:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        strip(years(Stage(), args.runs, args.film, still=True)).save(args.out)
+        return
     shots = dict(story=story, years=years)[args.which](Stage(), args.runs, args.film)
     if args.still is None:
         save(shots, args.out)
