@@ -345,12 +345,12 @@ def words(lines, small, seconds=3.5, picture=None):
     def frame(t):
         image = page()
         d = ImageDraw.Draw(image)
-        y = 330 if picture is None else 690
+        y = 330 if picture is None else 610
         if picture is not None:
-            image.paste(picture, ((SIZE - picture.width) // 2, 120))
+            image.paste(picture, ((SIZE - picture.width) // 2, 110))
         for text in lines:
             d.text((SIZE / 2, y), text, font=font(66), fill=WHITE, anchor="ma")
-            y += 88
+            y += 88 if text else 30
         y = max(y + 40, SIZE - 60 - 40 * len(small))
         for text in small:
             d.text((SIZE / 2, y), text, font=font(28, "Medium"), fill=GREY, anchor="ma")
@@ -384,7 +384,7 @@ def story(stage, runs, film):
         comparison([("Healthy", WHITE, before), ("Shoulder stuck", RED, stuck), ("New body model", WHITE, after),
                     ("Old body model", GREY, control)], "Updating its body model matters.",
                    "Bottom row: the same dreaming, with each body model.", note, 5.5),
-        words(["Reply with a picture", "and my broken robot", "will draw it."], FINE_PRINT),
+        words(["Reply with an emoji", "and my broken robot", "will draw it."], FINE_PRINT),
     ]
 
 
@@ -401,7 +401,7 @@ def years(stage, runs, film):
         moving(stage, dreams, "It moves around for a minute…", "…and updates its model of its own body.", 3.0),
         dreaming(stage, dreams, "…then practices in its dreams.", "The arm doesn't move at all.", wave=1.2, hold=0.5),
         drawing(stage, after, new, "2027: it adapted.", "The shoulder is still stuck.", 8, hold=1.2, jammed=True),
-        words(["Happy New Year"], FINE_PRINT, 4.0, both),
+        words(["Happy New Year!", "", "Reply with an emoji and my", "broken robot will draw it."], FINE_PRINT, 5.0, both),
     ]
 
 

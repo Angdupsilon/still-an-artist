@@ -57,6 +57,18 @@ def test_picture_is_not_mirrored_or_upside_down():
     assert corner(1, 1) > 0.05
 
 
+def test_shading_gets_no_line_but_an_edge_does():
+    """A ball that slowly gets darker is one circle; a sharp spot on it adds a second."""
+    y, x = np.mgrid[:512, :512]
+    ball = np.hypot(x - 256, y - 256) < 180
+    spot = np.hypot(x - 256, y - 200) < 40
+    image = np.full((512, 512, 3), 255, np.uint8)
+    image[ball] = (np.linspace(250, 90, 512)[y[ball]][:, None] * [1.0, 0.7, 0.1]).astype(np.uint8)
+    assert draw(Image.fromarray(image)).strokes == 1
+    image[spot] = 20
+    assert draw(Image.fromarray(image)).strokes == 2
+
+
 def test_blank_picture_is_refused():
     with pytest.raises(ValueError):
         draw(Image.new("RGB", (100, 100), "white"))

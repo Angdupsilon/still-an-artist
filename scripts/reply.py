@@ -22,7 +22,9 @@ from still_an_artist.artist import draw, preview
 ROOT = Path(__file__).resolve().parent.parent
 CLIPS = ROOT / "videos/replies"
 EMOJI = "/System/Library/Fonts/Apple Color Emoji.ttc"
-LONG = 150  # s; the busiest emoji tried takes 116, a photo of a parrot 192
+# Busier than this gets a warning. A robot face has 16 strokes and takes 86 s, which still draws well; a party
+# popper (34, 102 s), a Christmas tree (37, 86 s) and a photo of a parrot (19, 101 s) do not.
+MANY, LONG = 20, 95
 SECONDS = 11  # how long the drawing takes in the clip
 
 
@@ -102,7 +104,7 @@ def main():
         raise SystemExit(f"Can't draw this one: {error}")
     Image.fromarray(preview(lines, 720)).save(work / "plan.png")
     print(f"{name}: {lines.strokes} strokes, {len(lines) / 10:.0f} s of drawing. The lines: {work / 'plan.png'}")
-    if len(lines) / 10 > LONG:
+    if lines.strokes > MANY or len(lines) / 10 > LONG:
         print("This is a busy picture, so expect a scribble.")
     if args.plan:
         return

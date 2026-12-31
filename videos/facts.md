@@ -17,7 +17,8 @@ Not a draft. Everything here is measured in this repo or linked.
 | ---: | ---: | ---: | ---: |
 | 0.4 cm | 3.9 cm | 0.9 cm | 2.8 cm |
 
-The videos show the middle run, not the best one. Six real emoji and logos: 0.4, 3.7 and 1.0 cm.
+The videos show the middle run, not the best one. In the New Year video, 2026 is 2.9 cm off and 2027 is 0.8 cm off.
+Fifteen real emoji and logos after dreaming, outlines only: 0.9 cm.
 
 ## JEPA
 - **Fair to say:** "a small JEPA-style world model, built for practice". It takes the features of what the
@@ -46,4 +47,5 @@ The videos show the middle run, not the best one. Six real emoji and logos: 0.4,
   Resilient Space Robots (2026, https://arxiv.org/abs/2608.23452).
 
 ## What to ask people for
-Emoji and simple, flat logos work. A photo of a parrot came out as an unrecognizable scribble.
+Emoji and simple logos. Best with a few big shapes: animals, faces, a car. Busy ones (party popper, Christmas tree)
+are messy, and a photo of a parrot came out as an unrecognizable scribble.

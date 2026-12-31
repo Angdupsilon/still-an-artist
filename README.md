@@ -24,8 +24,8 @@ I built this to practice JEPA-style world models ([what that means here](#is-it-
 
 ## How it works
 
-- **Artist** (`artist.py`, rules only): groups a picture's colours, traces the borders,
-  orders the strokes, and outputs dots 2.5 mm apart, each with the pen on or off.
+- **Artist** (`artist.py`, rules only): traces the lines where a picture's colour changes suddenly,
+  orders the strokes, and outputs dots 2.5 mm apart, each with the pen on or off. Shading gets no line.
 - **Arm** (`sim.py`): the SO-100 in MuJoCo, one front camera set slightly to one side,
   10 commands per second. An action is a small change to the last joint command.
 - **Random movement** (`babble.py`): the only source of data about the body.
@@ -361,15 +361,30 @@ Spotify app icons. Same actors, stuck shoulder and relearning as above, nothing 
 | Updated, then dreamed | 1.40, 0.68, 0.78 → 0.95 cm | 0.25 cm |
 
 - **The accuracy carries over**, and all six can still be recognised with the shoulder stuck.
-- **Flat pictures work best.** The artist traces every change of shade, so a glossy emoji gets lines nobody
-  would draw, such as the shine on the cat's forehead. Chrome needs 8 strokes, the robot 41.
+- **Shading got in the way.** The artist traced every change of shade, so a glossy emoji got lines nobody
+  would draw, such as the shine on the cat's forehead. That is fixed below.
 - **Small details turn to scribble.** The robot's teeth and the rocket's flame are about as small as the pen's
   error. Ink from the nearest line looks better on these busy pictures because there is always a line nearby.
 - **Photos don't work.** One was tried, a parrot. The arm followed the lines as well as ever (0.77 cm off), but the
   lines are patches of colour, and nobody would recognise the bird.
 
+**Outlines only.** The artist now keeps a line only where the colour changes suddenly. It was tuned on these six
+and a frog, then tried on 16 other emoji. The heart went from 13 strokes to 1, and the skull and panda got their
+eyes back. The stuck, relearned arm drew the same six again, and nine more:
+
+| Stuck shoulder, relearned, mean of three actors | Pen from its dot | Time to draw |
+| --- | ---: | ---: |
+| Same six, every shade traced | 0.95 cm | 129 s |
+| Same six, outlines only | 0.92 cm | 89 s |
+| Nine more emoji, outlines only | 0.96 cm | 78 s |
+
+The arm is no more accurate, but the drawings are much easier to recognise. Pictures with many small parts, such as a
+party popper or a Christmas tree, are still messy. The parrot photo gets cleaner lines, but still no
+bird. The drawings in Steps 3 and 4 were made before this change. It
+leaves the lines of 2026, 2027 and the heart as they were, and moves those of the other three by at most 1.4 mm.
+
 The pictures are not ours, so neither they nor the drawings are in the repo. Numbers:
-`results/real_pictures.json`.
+`results/real_pictures.json` (before) and `results/outlines.json` (after).
 
 ## Step 5: the videos
 
@@ -380,7 +395,7 @@ the three repeats, the middle one by how well it recovered.
 - **The stuck shoulder** (43 s): healthy, jammed, the minute of movement, dreams, and the drawing after them,
   next to the control. The dreams are real ones on the same lines: across 400 of them, the imagined pen
   ends 1.4 cm from the line before the practice and 0.3 cm after it.
-- **2026 to 2027** (28 s): the stuck arm draws 2026, relearns, and draws 2027. Neither number was used for
+- **2026 to 2027** (29 s): the stuck arm draws 2026, relearns, and draws 2027. Neither number was used for
   training. In the repeat shown, 2026 is 2.9 cm off and 2027 is 0.8 cm off. Over all three they are 3.7 and
   0.9 cm.
 
