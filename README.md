@@ -143,7 +143,7 @@ from its dot.
   With both fixes, the pen on the practice shapes went from about 0.6 to 0.45 cm.
 - Lines are still visibly wobbly, small details such as the fish's eye suffer most, and stray
   specks appear where the jaw closes a little early or late.
-- All four pictures are clean and simple. Real emoji and logos have not been tried.
+- All four pictures are clean and simple. [Real emoji and logos](#real-emoji-and-logos) came later.
 
 Full numbers, including the trial runs: `results/step3.json`.
 
@@ -318,6 +318,27 @@ world model, settings and recorded minutes. Mean of three actors and four pictur
 
 `scripts/step2.sh` now trains the sharper reader. Full numbers: `results/sharper.json`. The shoulder
 drawings: `results/sharper_shoulder.png`.
+
+### Real emoji and logos
+
+Six pictures picked before seeing any results: Apple's robot, cat, rocket and pizza emoji, and the Chrome and
+Spotify app icons. Same actors, stuck shoulder and relearning as above, nothing trained or tuned for them.
+
+| Six real pictures, mean of three actors | Pen from its dot | Ink from the nearest line |
+| --- | ---: | ---: |
+| Healthy | 0.37 cm | 0.16 cm |
+| Shoulder stuck | 3.75 cm | 0.70 cm |
+| Updated, then dreamed | 1.40, 0.68, 0.78 → 0.95 cm | 0.25 cm |
+
+- **The accuracy carries over**, and all six can still be recognised with the shoulder stuck.
+- **Flat pictures work best.** The artist traces every change of shade, so a glossy emoji gets lines nobody
+  would draw, such as the shine on the cat's forehead. Chrome needs 8 strokes, the robot 41.
+- **Small details turn to scribble.** The robot's teeth and the rocket's flame are about as small as the pen's
+  error. Ink from the nearest line looks better on these busy pictures because there is always a line nearby.
+- Photos have not been tried.
+
+The pictures are not ours, so neither they nor the drawings are in the repo. Numbers:
+`results/real_pictures.json`.
 
 ## Step 5: the videos
 

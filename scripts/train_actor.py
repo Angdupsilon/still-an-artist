@@ -13,6 +13,7 @@ nothing is learned from them, and the last weights are kept, not the ones that d
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -188,9 +189,12 @@ def train(args, guard, log):
             check(step)
             save(step)
 
-    details = dict(seed=args.seed, steps=args.steps, world=str(args.world), reader=str(args.reader),
+    # Relative paths: these settings end up in results/, and a full path names the machine's user.
+    details = dict(seed=args.seed, steps=args.steps, world=os.path.relpath(args.world),
+                   reader=os.path.relpath(args.reader),
                    rules=vars(rules), trust=args.trust, jam=args.jam, joint=args.joint,
-                   begin=args.begin and str(args.begin), only=args.only, data=str(args.data))
+                   begin=args.begin and os.path.relpath(args.begin), only=args.only,
+                   data=os.path.relpath(args.data))
     (args.out / f"{name}.json").write_text(json.dumps(dict(**details, history=history), indent=1))
     torch.save(dict(config=actor.config, state=actor.state_dict(), critic=critic.state_dict(),
                     **details), args.out / f"{name}.pt")

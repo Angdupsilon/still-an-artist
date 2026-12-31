@@ -11,6 +11,7 @@ jam; what a command does to it is not. (--learn all frees every weight, and over
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -125,7 +126,7 @@ def main():
           args.learn)
     results["after"] = report("after")
 
-    details = dict(minutes=str(args.minutes), only=args.only, begin=str(args.world),
+    details = dict(minutes=os.path.relpath(args.minutes), only=args.only, begin=os.path.relpath(args.world),
                    steps=args.steps, lr=args.lr, learn=args.learn, batch=args.batch, predict=old["predict"])
     args.out.with_suffix(".json").write_text(json.dumps(dict(**details, **results, history=history)))
     torch.save(dict(config=world.config, state=world.state_dict(), **details), args.out)
