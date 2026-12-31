@@ -20,7 +20,7 @@ from still_an_artist.encoder import Encoder, pick_device
 from still_an_artist.guard import Guard
 from still_an_artist.reader import load_reader
 from still_an_artist.sim import ARM_JOINTS, Arm
-from still_an_artist.studio import AnswerKey, Robot, perform, picture, score
+from still_an_artist.studio import AnswerKey, Robot, Told, perform, picture, score
 from still_an_artist.world_model import load_world_model
 
 
@@ -37,6 +37,8 @@ def main():
     p.add_argument("--joint", default="Elbow", choices=ARM_JOINTS, help="which joint --jam locks")
     p.add_argument("--answer-key", action="store_true",
                    help="also draw with a controller that is told the joint angles")
+    p.add_argument("--told", action="store_true",
+                   help="tell the actors the pen's true position instead of the reader's guess")
     p.add_argument("--out", type=Path, default=Path("runs/drawings"))
     args = p.parse_args()
 
@@ -59,7 +61,8 @@ def main():
         for path, world in zip(args.actor, worlds, strict=True):
             for trust in args.trust:
                 name = path.stem + (f"_trust{trust:g}" if len(args.trust) > 1 else "")
-                robots[name] = lambda path=path, world=world, trust=trust: Robot(
+                kind = (lambda *parts: Told(arms, *parts)) if args.told else Robot
+                robots[name] = lambda path=path, world=world, trust=trust, kind=kind: kind(
                     encoder, world, reader, load_actor(path, device)[0], trust)
 
     args.out.mkdir(parents=True, exist_ok=True)

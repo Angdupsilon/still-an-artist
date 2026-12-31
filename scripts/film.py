@@ -15,7 +15,7 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from still_an_artist.artist import draw
 from still_an_artist.sim import ARM_JOINTS, HOME, Arm, Camera
@@ -168,7 +168,10 @@ def caption(image, title, below="", foot="", color=WHITE):
 
 
 def inset(image, small, label, above=False, side=212):
-    small = small.convert("RGB").resize((side, side), Image.LANCZOS)
+    small = small.convert("RGB")
+    if small.width != small.height:
+        small = ImageOps.pad(small, (side, side), Image.LANCZOS, color="white")
+    small = small.resize((side, side), Image.LANCZOS)
     x, y = SIZE - side - 48, SIZE - side - 58 - above * (side + 62)
     d = ImageDraw.Draw(image)
     d.rectangle([x - 3, y - 3, x + side + 2, y + side + 2], fill=(70, 76, 90))
@@ -320,6 +323,24 @@ def comparison(takes, title, below, note, seconds=5.0):
     return seconds, frame
 
 
+def side_by_side(take, picture, title, below, seconds=3.5):
+    """The picture that was asked for, next to what the arm drew."""
+    side = 460
+    drawn = sketch(take, side)
+    white = ImageOps.pad(on_white(picture).convert("RGB"), (side, side), Image.LANCZOS, color="white")
+
+    def frame(t):
+        image = caption(page(), title, below, "only the movement is learned")
+        d = ImageDraw.Draw(image)
+        for x, small, label in ((56, white, "The picture"), (SIZE - 56 - side, drawn, "What it drew")):
+            image.paste(small, (x, 290))
+            d.text((x, 290 + side + 12), label, font=font(30, "Demi Bold"), fill=WHITE)
+        d.text((SIZE - 56, 290 + side + 12), f"{take.off:.1f} cm off", font=font(30, "Medium"), fill=GREY, anchor="ra")
+        return image
+
+    return seconds, frame
+
+
 def words(lines, small, seconds=3.5, picture=None):
     def frame(t):
         image = page()
@@ -393,28 +414,41 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     shots = dict(story=story, years=years)[args.which](Stage(), args.runs, args.film)
-    starts = np.cumsum([0] + [s for s, _ in shots])
+    if args.still is None:
+        save(shots, args.out)
+        return
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    starts, moment = timeline(shots)
     print("shots start at", [round(float(s), 1) for s in starts], "s")
+    for t in args.still:
+        moment(t).save(args.out.with_name(f"{args.out.stem}_{t:05.1f}.png"))
+
+
+def timeline(shots):
+    """When each shot starts, and a function that gives the frame at any moment."""
+    starts = np.cumsum([0] + [s for s, _ in shots])
 
     def moment(t):
         k = min(int(np.searchsorted(starts, t, side="right")) - 1, len(shots) - 1)
         return shots[k][1](t - starts[k]).convert("RGB")
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    if args.still is not None:
-        for t in args.still:
-            moment(t).save(args.out.with_name(f"{args.out.stem}_{t:05.1f}.png"))
-        return
+    return starts, moment
+
+
+def save(shots, out):
+    """Write the shots, one after another, as an mp4."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    starts, moment = timeline(shots)
     pipe = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{SIZE}x{SIZE}",
          "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
-         "-movflags", "+faststart", str(args.out)], stdin=subprocess.PIPE)
+         "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
     for n in range(int(starts[-1] * FPS)):
         pipe.stdin.write(np.asarray(moment(n / FPS)).tobytes())
     pipe.stdin.close()
     if pipe.wait():
         raise SystemExit("ffmpeg failed")
-    print(f"{args.out}: {starts[-1]:.0f} s")
+    print(f"{out}: {starts[-1]:.0f} s")
 
 
 if __name__ == "__main__":

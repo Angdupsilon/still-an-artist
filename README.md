@@ -9,6 +9,9 @@ the same?
 Everything here is in simulation. The lines come from ordinary image processing; only the
 movement is learned.
 
+I built this to practice JEPA-style world models ([what that means here](#is-it-a-jepa)). It is one project from my
+[robot learning notebook](https://github.com/Angdupsilon/robot-learning-notebook).
+
 ## Status
 
 | Step | Passes if | Result |
@@ -39,6 +42,17 @@ movement is learned.
   the robot. A simple rule closes the jaw to draw and opens it to lift.
 
 ![Four test pictures and the strokes the artist plans for them](results/artist.png)
+
+### Is it a JEPA?
+
+It is JEPA-style. A joint-embedding predictive architecture predicts the features of what comes next, not its pixels,
+and the world model here does that: features of the last two frames, plus the actions, in; next features out.
+
+The difference is the encoder. The original JEPAs learn theirs together with the predictor. This one uses Meta's DINOv2,
+already trained and kept frozen, so only the predictor is trained here. [DINO-WM](https://arxiv.org/abs/2411.04983)
+also predicts DINOv2 features, [V-JEPA 2-AC](https://arxiv.org/abs/2506.09985) also trains an action predictor on a
+frozen encoder, and a [later paper](https://arxiv.org/abs/2512.24497) calls that family JEPA world models. Those plan
+with their model; this one trains an actor inside it.
 
 ## Step 1: can it see its own hand?
 
@@ -316,6 +330,22 @@ world model, settings and recorded minutes. Mean of three actors and four pictur
   again, but the third had 10 and did nearly as well.
 - The elbow jams were not run again, so the Step 4 elbow numbers are with the first reader.
 
+### How much of the wobble is the robot's eyesight?
+
+The ViT turns each frame into features, and the reader finds the pen in them. The same trained actors were
+run again, told where the pen really is instead (`draw.py --told`). They still saw everything else through the camera.
+
+| Mean of three actors, four pictures | Pen from its dot | Wobble |
+| --- | ---: | ---: |
+| Healthy, reading its pen from the camera | 0.37 cm | 0.12 cm |
+| Healthy, told | 0.12 cm | 0.04 cm |
+| Shoulder stuck and relearned, reading | 0.87 cm | 0.17 cm |
+| Shoulder stuck and relearned, told | 0.69 cm | 0.08 cm |
+
+- **Most of the healthy wobble (69%) and half of the stuck arm's (52%) comes from finding the pen by eye.**
+- **After the jam, most of the distance is something else:** 0.69 of the 0.87 cm stays, so it comes from the relearning.
+- This does not say a ViT is the wrong eye. No other kind of network was tried. Numbers: `results/told.json`.
+
 `scripts/step2.sh` now trains the sharper reader. Full numbers: `results/sharper.json`. The shoulder
 drawings: `results/sharper_shoulder.png`.
 
@@ -335,7 +365,8 @@ Spotify app icons. Same actors, stuck shoulder and relearning as above, nothing 
   would draw, such as the shine on the cat's forehead. Chrome needs 8 strokes, the robot 41.
 - **Small details turn to scribble.** The robot's teeth and the rocket's flame are about as small as the pen's
   error. Ink from the nearest line looks better on these busy pictures because there is always a line nearby.
-- Photos have not been tried.
+- **Photos don't work.** One was tried, a parrot. The arm followed the lines as well as ever (0.77 cm off), but the
+  lines are patches of colour, and nobody would recognise the bird.
 
 The pictures are not ours, so neither they nor the drawings are in the repo. Numbers:
 `results/real_pictures.json`.
@@ -353,7 +384,18 @@ the three repeats, the middle one by how well it recovered.
   training. In the repeat shown, 2026 is 2.9 cm off and 2027 is 0.8 cm off. Over all three they are 3.7 and
   0.9 cm.
 
-The post drafts are in `videos/posts.md`. The videos themselves are not in git.
+Facts and numbers for the post are in `videos/facts.md`. The videos themselves are not in git.
+
+### Drawing people's replies
+
+```bash
+./reply picture.png          # or an emoji: ./reply 🐸
+./reply picture.png --plan   # only the lines it would draw, without the Spark
+```
+
+The stuck arm draws the picture on a Spark, and about a minute later there is a 15-second clip in `videos/replies/`.
+It uses the same relearned actor as the videos. Nothing is posted. It needs a Mac, ffmpeg, the trained models on the
+Spark, and a file called `.spark` that holds the Spark's name and your folder on it.
 
 ## Run it
 

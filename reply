@@ -1,0 +1,4 @@
+#!/bin/sh
+# ./reply picture.png  or  ./reply 🐱   (see scripts/reply.py)
+here=$(cd "$(dirname "$0")" && pwd)
+exec "$here/.venv/bin/python" "$here/scripts/reply.py" "$@"

@@ -87,6 +87,22 @@ class Robot:
         return action.cpu().numpy()
 
 
+class Told(Robot):
+    """The same trained system, but told where its pen really is instead of reading it from the
+    camera. Not a fair robot: it shows how much of the wobble comes from the reading."""
+
+    def __init__(self, arms, *args):
+        super().__init__(*args)
+        self.arms, self.true = arms, None
+
+    def look(self, frames):
+        super().look(frames)
+        pens = np.stack([arm.pen for arm in self.arms])
+        self.true = [pens] * self.world.past if self.true is None else [*self.true[1:], pens]
+        self.pens = torch.as_tensor(np.stack(self.true, 1), dtype=torch.float32, device=self.z.device)
+        return pens
+
+
 class AnswerKey:
     """A controller that is told every joint angle, the true pen position and which joint
     is jammed: the most that could be hoped for."""
