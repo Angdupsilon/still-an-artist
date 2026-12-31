@@ -26,16 +26,16 @@ import numpy as np
 
 from still_an_artist.babble import rollout
 from still_an_artist.guard import Guard, LowMemory
-from still_an_artist.sim import HOME, Arm, Camera
+from still_an_artist.sim import ARM_JOINTS, HOME, Arm, Camera
 
 ROUND = 25  # episodes
 
 _arm = None
 
 
-def _start(camera, jam):
+def _start(camera, jam, joint):
     global _arm
-    _arm = Arm(camera, jam=jam)
+    _arm = Arm(camera, jam=jam, joint=joint)
 
 
 def _run(job):
@@ -49,7 +49,8 @@ def main():
     p.add_argument("--steps", type=int, default=100)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--fovy", type=float, default=Camera.fovy, help="smaller zooms in")
-    p.add_argument("--jam", type=float, help="lock the elbow at this angle (rad)")
+    p.add_argument("--jam", type=float, help="lock a joint at this angle (rad)")
+    p.add_argument("--joint", default="Elbow", choices=ARM_JOINTS, help="which joint --jam locks")
     p.add_argument("--from-home", action="store_true",
                    help="start where drawings start, not at a random pose")
     p.add_argument("--workers", type=int, default=3)
@@ -84,7 +85,7 @@ def main():
     began = time.time()
     start = HOME if args.from_home else None
     jobs = [(args.seed * 1_000_000 + i, args.steps, start) for i in range(args.episodes)]
-    with mp.get_context("spawn").Pool(args.workers, _start, (camera, args.jam)) as pool:
+    with mp.get_context("spawn").Pool(args.workers, _start, (camera, args.jam, args.joint)) as pool:
         # In rounds, so rendered frames can't pile up in memory faster than they're encoded.
         for first in range(finished * ROUND, len(jobs), ROUND):
             state = {}
@@ -107,7 +108,8 @@ def main():
     np.savez(args.out / "state.npz", **{k: np.concatenate([p[k] for p in parts]) for k in parts[0].files})
     shutil.rmtree(rounds)
 
-    meta = dict(encoder=MODEL, camera=dataclasses.asdict(camera), seed=args.seed, jam=args.jam)
+    meta = dict(encoder=MODEL, camera=dataclasses.asdict(camera), seed=args.seed, jam=args.jam,
+                joint=args.joint)
     (args.out / "meta.json").write_text(json.dumps(meta, indent=2))
 
 

@@ -19,7 +19,7 @@ from still_an_artist.artist import draw
 from still_an_artist.encoder import Encoder, pick_device
 from still_an_artist.guard import Guard
 from still_an_artist.reader import load_reader
-from still_an_artist.sim import Arm
+from still_an_artist.sim import ARM_JOINTS, Arm
 from still_an_artist.studio import AnswerKey, Robot, perform, picture, score
 from still_an_artist.world_model import load_world_model
 
@@ -33,7 +33,8 @@ def main():
     p.add_argument("--actor", type=Path, nargs="*", default=[])
     p.add_argument("--trust", type=float, nargs="*", default=[1.0],
                    help="weight of a new frame against the one the world model expected")
-    p.add_argument("--jam", type=float, help="lock the elbow at this angle (rad)")
+    p.add_argument("--jam", type=float, help="lock a joint at this angle (rad)")
+    p.add_argument("--joint", default="Elbow", choices=ARM_JOINTS, help="which joint --jam locks")
     p.add_argument("--answer-key", action="store_true",
                    help="also draw with a controller that is told the joint angles")
     p.add_argument("--out", type=Path, default=Path("runs/drawings"))
@@ -44,7 +45,7 @@ def main():
         drawings = shapes()
     else:
         drawings = {path.stem: draw(path) for path in args.pictures}
-    arms, robots = [Arm(jam=args.jam) for _ in drawings], {}
+    arms, robots = [Arm(jam=args.jam, joint=args.joint) for _ in drawings], {}
     if args.answer_key:
         robots["answer_key"] = lambda: AnswerKey(arms)
     if args.actor:

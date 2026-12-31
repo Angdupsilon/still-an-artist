@@ -207,6 +207,49 @@ and one minute each. 1.68 and 0.74 rad were then run once.
 
 Full numbers: `results/step4.json`. The same figure for 1.68 rad: `results/step4_168.png`.
 
+### Would another joint break it more?
+
+No elbow jam ruins a drawing, so each of the other joints was locked too, with no relearning yet. The
+figure shows each joint at its worst angle where a controller told everything can still draw all
+four pictures (within 0.04 cm). Grey is what was wanted, blue is what the first actor drew.
+
+![Drawings with each joint locked, over the intended lines](results/step4_joints.png)
+
+| Four test pictures, mean of three actors | Pen from its dot |
+| --- | ---: |
+| Not jammed | 0.47 cm |
+| Wrist roll stuck at -1.2 rad | 0.58 cm |
+| Wrist bend stuck at 1.4 rad | 1.00 cm |
+| Elbow stuck at 0.74 rad | 1.11 cm |
+| **Shoulder stuck at -1.4 rad** | **4.14 cm** (4.52, 4.85, 3.05) |
+
+- **The shoulder is the one that visibly breaks the drawing.** At -1.4 rad the pictures are squashed,
+  sit about 3 cm too low and lean out of the drawing plane. You can still tell what they are.
+- **It has to be stuck far from where it draws.** The actors draw with the shoulder between about
+  -2.1 and -1.8 rad. Stuck in that range it costs much less.
+- **It should be recoverable, but that is not tested.** Everything stays in reach, the reader is
+  0.51 cm off in those poses, and random movement keeps the hand in the workspace 80% of the time
+  (38% with the elbow at 0.74 rad), though only 8% of it is near the sheet.
+- **The base is not an option.** With it locked the hand can't move sideways, and even the controller
+  told everything misses by 3 to 10 cm.
+
+By angle, on the practice shapes (healthy: 0.44 cm):
+
+| Shoulder stuck at (rad) | -2.2 | -2.1 | -2.0 | -1.9 | -1.8 | -1.7 | -1.6 | -1.5 | -1.4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pen from its dot (cm) | 1.70 | 1.00 | 0.98 | 1.14 | 1.39 | 1.89 | 2.54 | 3.29 | 4.04 |
+| Controller told everything (cm) | 0.14 | 0.02 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.02 |
+
+| Wrist bend stuck at (rad) | -0.5 | -0.3 | 0.0 | 0.3 | 0.6 | 0.9 | 1.2 | 1.4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pen from its dot (cm) | 0.95 | 0.89 | 0.82 | 0.67 | 0.59 | 0.53 | 0.58 | 0.95 |
+| Controller told everything (cm) | 0.09 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.01 | 0.02 |
+
+| Wrist roll stuck at (rad) | -1.2 | -0.6 | 0.6 | 1.2 |
+| --- | ---: | ---: | ---: | ---: |
+| Pen from its dot (cm) | 0.59 | 0.42 | 0.41 | 0.50 |
+| Controller told everything (cm) | 0.02 | 0.02 | 0.02 | 0.02 |
+
 ## Run it
 
 ```bash

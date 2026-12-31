@@ -1,7 +1,7 @@
 #!/bin/sh
 # Step 4 from start to finish, on a shared machine: jam the elbow, let the arm move for 64
 # seconds, update the world model on that, dream again, and draw the test pictures. The control
-# does the same without the update. Then map how much a jam hurts at each angle. Run from the
+# does the same without the update. Then map how much a jam hurts, by joint and angle. Run from the
 # code folder, after step3.sh. Finished training is skipped, so it is safe to run again.
 #   scripts/step4.sh 1.68 0.74
 set -e
@@ -38,5 +38,9 @@ for jam in "${@:-1.68}"; do
   draw --world "$OLD" --actor "$T"/old?.pt --out "$T/pictures/old"
 done
 
-echo "== how much a jam hurts at each angle"
-"$PYTHON" scripts/scan_jams.py --reader "$READER" --world "$OLD" --actor "$S3"/s?.pt --out "$RUNS/step4"
+echo "== how much a jam hurts, by joint and angle"
+"$PYTHON" scripts/scan_jams.py --reader "$READER" --world "$OLD" --actor "$S3"/s?.pt --out "$RUNS/step4/scan"
+for at in Pitch_-1.4 Wrist_Pitch_1.4 Wrist_Roll_-1.2; do
+  "$PYTHON" scripts/draw.py examples/*.png --joint "${at%_*}" --jam="${at##*_}" --reader "$READER" \
+    --trust 0.5 --world "$OLD" --actor "$S3"/s?.pt --answer-key --out "$RUNS/step4/joints/$at"
+done

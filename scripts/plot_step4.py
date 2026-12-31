@@ -79,7 +79,10 @@ def main():
         fig.tight_layout()
         fig.savefig(args.out / f"step4_{top.name.removeprefix('jam').replace('.', '')}.png", facecolor="white")
         plt.close(fig)
-    out["by_angle"] = json.loads((args.runs / "step4" / "scan.json").read_text())
+    out["by_joint"] = {f.stem: json.loads(f.read_text())
+                       for f in sorted((args.runs / "step4" / "scan").glob("*.json"))}
+    out["joints"] = {f.parent.name: json.loads(f.read_text())
+                     for f in sorted((args.runs / "step4" / "joints").glob("*/scores.json"))}
     # The trials that chose the settings, all at 1.5 and 0.9 rad.
     trials = {}
     for f in sorted((args.runs / "step4_try").glob("jam*/*.json")):

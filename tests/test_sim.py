@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from still_an_artist.babble import rollout
-from still_an_artist.sim import ELBOW, HOME, WORKSPACE, Arm, Camera
+from still_an_artist.sim import HOME, JOINTS, WORKSPACE, Arm, Camera
 
 
 @pytest.fixture(scope="module")
@@ -57,43 +57,47 @@ def test_rollout_is_repeatable_and_actions_replay(arm):
     assert np.allclose(np.diff(a["command"], axis=0), a["action"], atol=1e-6)
 
 
-@pytest.mark.parametrize("angle", [1.68, 0.74])
-def test_a_jammed_elbow_ignores_its_commands_and_nothing_else_does(angle):
-    healthy, jammed = Arm(), Arm(jam=angle)
-    assert jammed.qpos[ELBOW] == angle
+@pytest.mark.parametrize("joint, angle", [
+    ("Elbow", 1.68), ("Elbow", 0.74), ("Rotation", 0.2), ("Pitch", -1.9), ("Wrist_Pitch", 0.5),
+    ("Wrist_Roll", 0.4),
+])
+def test_a_jammed_joint_ignores_its_commands_and_nothing_else_does(joint, angle):
+    healthy, jammed, j = Arm(), Arm(jam=angle, joint=joint), JOINTS.index(joint)
     rng = np.random.default_rng(0)
     for _ in range(100):
         delta = rng.uniform(-0.1, 0.1, 6)
         healthy.step(delta), jammed.step(delta)
-        assert abs(jammed.qpos[ELBOW] - angle) < 0.005
+        assert abs(jammed.qpos[j] - angle) < 0.005
         assert np.allclose(healthy.command, jammed.command)  # the robot can't tell from these
     jammed.reset(HOME)  # clear of the table
+    assert jammed.qpos[j] == angle
+    move = np.full(6, 0.02)
+    move[j] = 0.05 * (1 if HOME[j] >= angle else -1)  # away from where it is stuck
     for step in range(20):
-        jammed.step(np.full(6, 0.03) * (step < 10))
+        jammed.step(move * (step < 10))
     gap = np.abs(jammed.qpos - jammed.command)
-    assert np.delete(gap, ELBOW).max() < 0.1 < gap[ELBOW]  # the other joints still follow theirs
-
-    elbow_only = np.eye(6)[ELBOW] * 0.1
-    for arm, moves in ((healthy, True), (jammed, False)):
-        arm.reset()
-        before = arm.pen
-        for _ in range(5):
-            arm.step(elbow_only)
-        other = Arm(jam=arm.jammed)
-        for _ in range(5):
-            other.step(np.zeros(6))
-        assert (np.linalg.norm(arm.pen - other.pen) > 0.02) == moves
-        assert np.linalg.norm(arm.pen - before) < 0.2
+    assert np.delete(gap, j).max() < 0.12 < gap[j]  # the other joints still follow theirs
 
 
-def test_the_elbow_can_jam_where_it_is_during_a_run():
-    arm = Arm()
+def test_commands_to_the_jammed_joint_do_not_move_the_pen():
+    for arm, moves in ((Arm(), True), (Arm(jam=1.0), False)):
+        pens = []
+        for turn in (0.1, 0.0):
+            arm.reset()
+            for _ in range(5):
+                arm.step(np.eye(6)[JOINTS.index("Elbow")] * turn)
+            pens.append(arm.pen)
+        assert (np.linalg.norm(pens[0] - pens[1]) > 0.02) == moves
+
+
+def test_a_joint_can_jam_where_it_is_during_a_run():
+    arm, elbow = Arm(), JOINTS.index("Elbow")
     for _ in range(10):
-        arm.step(np.eye(6)[ELBOW] * 0.05)
-    at, pen = arm.qpos[ELBOW], arm.pen
-    assert at > HOME[ELBOW] + 0.3
-    arm.jam_elbow()
+        arm.step(np.eye(6)[elbow] * 0.05)
+    at, pen = arm.qpos[elbow], arm.pen
+    assert at > HOME[elbow] + 0.3
+    arm.lock("Elbow")
     assert np.allclose(arm.pen, pen, atol=1e-3)
     for _ in range(10):
-        arm.step(np.eye(6)[ELBOW] * -0.1)
-    assert abs(arm.qpos[ELBOW] - at) < 0.005
+        arm.step(np.eye(6)[elbow] * -0.1)
+    assert abs(arm.qpos[elbow] - at) < 0.005

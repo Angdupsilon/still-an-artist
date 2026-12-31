@@ -4,7 +4,7 @@
         --reader runs/reader.pt --world runs/step2/change_past2_unroll10_s0.pt --out runs/step3
 
 Step 4 (jam) adds --begin, to carry on from a trained actor and critic, --only, to use a single
-episode of --data, and --jam, to lock the elbow in the progress drawings.
+episode of --data, and --jam and --joint, to lock a joint in the progress drawings.
 
 Dreams start from real frames of random movement and follow random lines. No picture is used.
 At every check the arm also draws three simple shapes in the simulator, only to show progress:
@@ -27,7 +27,7 @@ from still_an_artist.dream import Dreamer, Rules, random_lines
 from still_an_artist.encoder import Encoder, load_latents, pick_device
 from still_an_artist.guard import Guard, LowMemory
 from still_an_artist.reader import load_reader
-from still_an_artist.sim import Arm
+from still_an_artist.sim import ARM_JOINTS, Arm
 from still_an_artist.studio import SHEET, Robot, perform, score
 from still_an_artist.world_model import load_world_model
 
@@ -139,7 +139,7 @@ def train(args, guard, log):
     def check(step):
         nonlocal arms
         dream, still = check_dreams(dreamer, actor, val)
-        arms = arms or [Arm(jam=args.jam) for _ in sheet]
+        arms = arms or [Arm(jam=args.jam, joint=args.joint) for _ in sheet]
         records = perform(arms, list(sheet.values()), Robot(encoder, world, reader, actor, args.trust))
         drawn = {k: score(r) for k, r in zip(sheet, records)}
         history.append(dict(step=step, dream=dream, still=still, drawn=drawn))
@@ -189,7 +189,7 @@ def train(args, guard, log):
             save(step)
 
     details = dict(seed=args.seed, steps=args.steps, world=str(args.world), reader=str(args.reader),
-                   rules=vars(rules), trust=args.trust, jam=args.jam,
+                   rules=vars(rules), trust=args.trust, jam=args.jam, joint=args.joint,
                    begin=args.begin and str(args.begin), only=args.only, data=str(args.data))
     (args.out / f"{name}.json").write_text(json.dumps(dict(**details, history=history), indent=1))
     torch.save(dict(config=actor.config, state=actor.state_dict(), critic=critic.state_dict(),
@@ -206,7 +206,8 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--begin", type=Path, help="carry on from this trained actor and critic")
     p.add_argument("--only", type=int, help="use just this episode of --data")
-    p.add_argument("--jam", type=float, help="lock the elbow at this angle in progress drawings")
+    p.add_argument("--jam", type=float, help="lock a joint at this angle in progress drawings")
+    p.add_argument("--joint", default="Elbow", choices=ARM_JOINTS, help="which joint --jam locks")
     p.add_argument("--name", help="file name for this run; the seed if left out")
     p.add_argument("--horizon", type=int, default=Rules.horizon, help="steps per dream")
     p.add_argument("--sudden", type=float, default=Rules.sudden, help="penalty for sudden moves")
