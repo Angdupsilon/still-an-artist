@@ -15,11 +15,8 @@ import torch
 from .actor import AHEAD, JAW_SPEED, MAX_DELTA, apply
 from .artist import SPACING, Drawing
 from .encoder import shrink
-from .sim import HOME, JAW_CLOSED, JAW_OPEN, Arm
+from .sim import HOME, JAW_CLOSED, JAW_OPEN, SHEET, Arm
 
-# The middle of the sheet (m). All 16 x 16 cm of it can be reached with a healthy elbow and
-# with one stuck at 0.74, 1.0, 1.3 or 1.68 rad.
-SHEET = np.array([0.32, 0.0, 0.23])
 JAW_DRAWS = 0.3  # rad; a jaw closed further than this leaves ink
 SWITCH = int(np.ceil((JAW_OPEN - JAW_CLOSED) / JAW_SPEED))  # commands to open or close
 

@@ -7,7 +7,7 @@ on every command. Slow stretches look like drawing, fast ones cover the workspac
 import mujoco
 import numpy as np
 
-from .sim import Arm, in_workspace
+from .sim import WORKSPACE, Arm, in_workspace
 
 # Pose ranges (rad) to draw random goals from.
 # Order: Rotation, Pitch, Elbow, Wrist_Pitch, Wrist_Roll, Jaw.
@@ -19,18 +19,18 @@ JITTER = 0.1  # as a fraction of the current speed
 
 
 class Babbler:
-    def __init__(self, arm: Arm, rng: np.random.Generator):
-        self.arm, self.rng = arm, rng
+    def __init__(self, arm: Arm, rng: np.random.Generator, box=WORKSPACE):
+        self.arm, self.rng, self.box = arm, rng, box
         self._scratch = mujoco.MjData(arm.model)
         self._new_goal()
 
     def random_pose(self):
-        """A pose with the hand in the workspace and no part touching anything."""
+        """A pose with the pen in the box and no part touching anything."""
         model, data = self.arm.model, self._scratch
         while True:
             data.qpos[:] = self.rng.uniform(LOW, HIGH)
             mujoco.mj_forward(model, data)
-            if data.ncon == 0 and in_workspace(data.site("pen").xpos):
+            if data.ncon == 0 and in_workspace(data.site("pen").xpos, self.box):
                 return data.qpos.copy()
 
     def _new_goal(self):
@@ -49,13 +49,14 @@ class Babbler:
         return step + self.rng.normal(0, JITTER * self.speed, size=6)
 
 
-def rollout(arm: Arm, seed: int, steps: int, start=None) -> dict:
+def rollout(arm: Arm, seed: int, steps: int, start=None, box=WORKSPACE) -> dict:
     """One episode, from `start` or a random pose. Frame t is what the camera sees before action
     t, so there is one more frame than there are actions.
 
-    Goals are always picked for a healthy arm. A jammed one isn't told, so it ends up elsewhere."""
+    Goals put the pen somewhere in `box`; on the way from one to the next it can swing outside.
+    They are always picked for a healthy arm. A jammed one isn't told, so it ends up elsewhere."""
     rng = np.random.default_rng(seed)
-    babbler = Babbler(arm, rng)
+    babbler = Babbler(arm, rng, box)
     arm.reset(babbler.random_pose() if start is None else start)
     log = {k: [] for k in ("image", "qpos", "qvel", "command", "pen", "action")}
 

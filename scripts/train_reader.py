@@ -18,9 +18,10 @@ from still_an_artist.data import Episodes, split
 from still_an_artist.encoder import load_latents, pick_device
 from still_an_artist.guard import Guard, LowMemory
 from still_an_artist.reader import error_cm, fit, fit_ridge
-from still_an_artist.sim import Camera, in_workspace
+from still_an_artist.sim import SHEET, Camera, in_workspace
 
 GATE_CM = 1.0
+ON_SHEET = SHEET + np.array([[-0.02, -0.10, -0.10], [0.02, 0.10, 0.10]])  # where drawing happens
 
 
 def score(err: torch.Tensor, inside, back) -> dict:
@@ -88,6 +89,7 @@ def main():
         *val, _ = take(parts["val"])
         *test, elbow = take(parts["test"])
         inside = torch.from_numpy(in_workspace(test[1].cpu())).to(device)
+        on_sheet = torch.from_numpy(in_workspace(test[1].cpu(), ON_SHEET)).to(device)
         print(f"grid {grid}x{grid}: {len(train)} training images, "
               f"{len(test[0])} held-out test images", flush=True)
 
@@ -108,6 +110,7 @@ def main():
                 err = error_cm(reader, *test)
                 row = dict(grid=grid, images=size, model="reader", seed=seed,
                            **score(err, inside, back))
+                row["mean_on_sheet"] = err[on_sheet].norm(dim=-1).mean().item()
                 # The reader stays frozen after the jam, so it must already work there.
                 for angle in (0.74, 1.68):
                     near = ((elbow - angle).abs() < 0.15) & inside

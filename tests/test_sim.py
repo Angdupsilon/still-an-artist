@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from still_an_artist.babble import rollout
-from still_an_artist.sim import HOME, JOINTS, WORKSPACE, Arm, Camera
+from still_an_artist.sim import AROUND_SHEET, HOME, JOINTS, WORKSPACE, Arm, Camera, in_workspace
 
 
 @pytest.fixture(scope="module")
@@ -47,6 +47,12 @@ def test_camera_sees_the_whole_workspace():
     corners = np.stack(np.meshgrid(*WORKSPACE.T), -1).reshape(-1, 3)
     uv = Camera().project(corners)
     assert uv.min() > 0 and uv.max() < 1
+
+
+def test_movement_can_stay_near_the_sheet(arm):
+    wide = np.concatenate([rollout(arm, i, 40)["pen"] for i in range(3)])
+    near = np.concatenate([rollout(arm, i, 40, box=AROUND_SHEET)["pen"] for i in range(3)])
+    assert in_workspace(near, AROUND_SHEET).mean() > 3 * in_workspace(wide, AROUND_SHEET).mean()
 
 
 def test_rollout_is_repeatable_and_actions_replay(arm):

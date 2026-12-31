@@ -2,6 +2,8 @@
 
     python scripts/collect.py --out data/healthy --episodes 400
     python scripts/collect.py --out data/healthy_more --episodes 3000 --seed 1 --latents-only
+    python scripts/collect.py --out data/healthy_sheet --episodes 3000 --seed 2 --near-sheet \\
+        --latents-only
     python scripts/collect.py --out data/jam1.68/minutes --jam 1.68 --from-home \\
         --episodes 3 --steps 640 --latents-only
 
@@ -26,7 +28,7 @@ import numpy as np
 
 from still_an_artist.babble import rollout
 from still_an_artist.guard import Guard, LowMemory
-from still_an_artist.sim import ARM_JOINTS, HOME, Arm, Camera
+from still_an_artist.sim import ARM_JOINTS, AROUND_SHEET, HOME, WORKSPACE, Arm, Camera
 
 ROUND = 25  # episodes
 
@@ -53,6 +55,8 @@ def main():
     p.add_argument("--joint", default="Elbow", choices=ARM_JOINTS, help="which joint --jam locks")
     p.add_argument("--from-home", action="store_true",
                    help="start where drawings start, not at a random pose")
+    p.add_argument("--near-sheet", action="store_true",
+                   help="head only for poses that put the pen near the drawing sheet")
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--latents-only", action="store_true", help="don't keep images or patches")
     p.add_argument("--cap-gb", type=float, default=2, help="most GPU memory torch may use")
@@ -84,7 +88,8 @@ def main():
 
     began = time.time()
     start = HOME if args.from_home else None
-    jobs = [(args.seed * 1_000_000 + i, args.steps, start) for i in range(args.episodes)]
+    box = AROUND_SHEET if args.near_sheet else WORKSPACE
+    jobs = [(args.seed * 1_000_000 + i, args.steps, start, box) for i in range(args.episodes)]
     with mp.get_context("spawn").Pool(args.workers, _start, (camera, args.jam, args.joint)) as pool:
         # In rounds, so rendered frames can't pile up in memory faster than they're encoded.
         for first in range(finished * ROUND, len(jobs), ROUND):
@@ -109,7 +114,7 @@ def main():
     shutil.rmtree(rounds)
 
     meta = dict(encoder=MODEL, camera=dataclasses.asdict(camera), seed=args.seed, jam=args.jam,
-                joint=args.joint)
+                joint=args.joint, near_sheet=args.near_sheet)
     (args.out / "meta.json").write_text(json.dumps(meta, indent=2))
 
 

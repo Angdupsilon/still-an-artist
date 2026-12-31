@@ -27,10 +27,15 @@ PEN_POS = (0.0079, -0.1014, 0.0)
 # The space the hand works in (m, world frame; the robot faces +x). Drawings go in here.
 WORKSPACE = np.array([[0.12, -0.20, 0.04], [0.42, 0.20, 0.42]])
 
+# The middle of the flat sheet of air that drawings go on (m). All 16 x 16 cm of it can be
+# reached with a healthy elbow and with one stuck at 0.74, 1.0, 1.3 or 1.68 rad.
+SHEET = np.array([0.32, 0.0, 0.23])
+AROUND_SHEET = SHEET + np.array([[-0.04, -0.10, -0.10], [0.04, 0.10, 0.10]])
 
-def in_workspace(pen) -> np.ndarray:
+
+def in_workspace(pen, box=WORKSPACE) -> np.ndarray:
     pen = np.asarray(pen)
-    return np.all((pen >= WORKSPACE[0]) & (pen <= WORKSPACE[1]), axis=-1)
+    return np.all((pen >= box[0]) & (pen <= box[1]), axis=-1)
 
 
 @dataclass(frozen=True)
