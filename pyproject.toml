@@ -2,6 +2,7 @@
 name = "still-an-artist"
 version = "0.1.0"
 description = "An SO-100 arm that draws pictures, breaks its elbow, and relearns its body by dreaming."
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "mujoco>=3.1.6",
